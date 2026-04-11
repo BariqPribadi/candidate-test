@@ -127,7 +127,7 @@
                                 ];
                                 $palette = $palettes[$supplier->id % count($palettes)];
                             @endphp
-                            <tr class="hover:bg-gray-50 transition-colors" x-data>
+                            <tr class="hover:bg-gray-50 transition-colors" x-data="{ exportOpen: false }">
                                 <td class="px-6 py-4">
                                     <div class="flex items-center gap-3">
                                         <div
@@ -160,6 +160,50 @@
                                             class="text-xs text-gray-500 hover:text-gray-700 border border-gray-200 px-3 py-1.5 rounded-lg hover:bg-gray-50 transition-colors">
                                             Edit
                                         </a>
+                                        <div class="relative">
+                                            <button @click="exportOpen = !exportOpen" @click.outside="exportOpen = false"
+                                                type="button"
+                                                class="text-xs text-gray-500 hover:text-gray-700 border border-gray-200 px-3 py-1.5 rounded-lg hover:bg-gray-50 transition-colors flex items-center gap-1">
+                                                Export
+                                                <x-heroicon-o-chevron-down class="w-3 h-3 text-gray-400" />
+                                            </button>
+                                            <div x-show="exportOpen" x-transition
+                                                class="absolute right-0 top-full mt-1 w-48 bg-white border border-gray-200 rounded-xl shadow-lg z-30 py-1"
+                                                style="display: none;">
+                                                <p
+                                                    class="text-xs font-semibold text-gray-400 uppercase tracking-wider px-3 py-1.5">
+                                                    Format</p>
+                                                <a href="{{ route('suppliers.export.single', [$supplier, 'format' => 'json']) }}"
+                                                    class="flex items-center gap-2.5 px-3 py-2 text-sm text-gray-600 hover:bg-gray-50">
+                                                    <span class="w-5 text-center text-xs font-bold text-blue-600">{
+                                                        }</span>
+                                                    JSON
+                                                </a>
+                                                <a href="{{ route('suppliers.export.single', [$supplier, 'format' => 'csv']) }}"
+                                                    class="flex items-center gap-2.5 px-3 py-2 text-sm text-gray-600 hover:bg-gray-50">
+                                                    <span
+                                                        class="w-5 text-center text-xs font-bold text-green-600">CSV</span>
+                                                    CSV
+                                                </a>
+                                                <div class="border-t border-gray-100 mt-1 pt-1">
+                                                    <p
+                                                        class="text-xs font-semibold text-gray-400 uppercase tracking-wider px-3 py-1.5">
+                                                        Excel</p>
+                                                    <a href="{{ route('suppliers.export.single', [$supplier, 'format' => 'xlsx']) }}"
+                                                        class="flex items-center gap-2.5 px-3 py-2 text-sm text-gray-600 hover:bg-gray-50">
+                                                        <span
+                                                            class="w-5 text-center text-xs font-bold text-emerald-600">XLS</span>
+                                                        Multi-Sheet
+                                                    </a>
+                                                    <a href="{{ route('suppliers.export.single', [$supplier, 'format' => 'xlsx_flat']) }}"
+                                                        class="flex items-center gap-2.5 px-3 py-2 text-sm text-gray-600 hover:bg-gray-50">
+                                                        <span
+                                                            class="w-5 text-center text-xs font-bold text-emerald-600">XLS</span>
+                                                        Single Table
+                                                    </a>
+                                                </div>
+                                            </div>
+                                        </div>
                                         <button type="button"
                                             @click="$dispatch('delete-supplier', { action: '{{ route('suppliers.destroy', $supplier) }}' })"
                                             class="text-xs text-red-500 hover:text-red-700 border border-red-100 px-3 py-1.5 rounded-lg hover:bg-red-50 transition-colors">
@@ -167,6 +211,7 @@
                                         </button>
                                     </div>
                                 </td>
+
                             </tr>
                         @empty
                             <tr>
@@ -216,7 +261,7 @@
 
     <div x-data="{ open: false, action: '' }" x-on:delete-supplier.window="open = true; action = $event.detail.action" x-show="open"
         x-transition:enter="transition ease-out duration-200" x-transition:enter-start="opacity-0"
-        x-transition:enter-end="opacity-100" x-transition:leave="transition ease-in duration-150"
+        x-transition:enter-end="opacity-100" x-transition:leave="transition ease-in duration-150 pointer-events-none"
         x-transition:leave-start="opacity-100" x-transition:leave-end="opacity-0"
         class="fixed inset-0 z-50 flex items-center justify-center p-4" style="display: none;">
         <div class="absolute inset-0 bg-black/40 backdrop-blur-sm" @click="open = false"></div>

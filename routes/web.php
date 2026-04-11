@@ -20,22 +20,23 @@ Route::middleware('auth')->group(function () {
     Route::delete('/profile', [ProfileController::class, 'destroy'])->name('profile.destroy');
 
     Route::get('/suppliers/export', [SupplierController::class, 'export'])->name('suppliers.export');
-    Route::resource('suppliers', SupplierController::class);
+    Route::get('/suppliers/{supplier}/export', [SupplierController::class, 'exportSingle'])->name('suppliers.export.single');
 
     Route::get('/layups', [CltLayupController::class, 'index'])->name('layups.index');
     Route::get('/layups/export', [CltLayupController::class, 'export'])->name('layups.export');
-
     Route::get('/layups/create', [CltLayupController::class, 'createStandalone'])->name('layups.create');
     Route::post('/layups', [CltLayupController::class, 'storeStandalone'])->name('layups.store');
 
+    Route::get('/layers', [CltLayerController::class, 'index'])->name('layers.index');
+    Route::get('/layers/export', [CltLayerController::class, 'export'])->name('layers.export');
     Route::get('/layers/create', [CltLayerController::class, 'createStandalone'])->name('layers.create');
     Route::post('/layers', [CltLayerController::class, 'storeStandalone'])->name('layers.store');
 
-    Route::resource('suppliers.layups', CltLayupController::class);
 
-    Route::get('/layers', [CltLayerController::class, 'index'])->name('layers.index');
-    Route::get('/layers/export', [CltLayerController::class], 'export')->name('layers.export');
-    Route::resource('suppliers.layups.layers', CltLayerController::class);
+    Route::resource('suppliers', SupplierController::class);
+    Route::resource('suppliers.layups', CltLayupController::class)->except(['index']);
+    Route::resource('suppliers.layups.layers', CltLayerController::class)->except(['index', 'show']);
 });
+
 
 require __DIR__.'/auth.php';

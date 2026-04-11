@@ -15,7 +15,7 @@
     <div class="min-h-screen flex flex-col items-center justify-center p-6">
         <a href="/" class="flex items-center gap-2.5 mb-8">
             <div class="w-10 h-10 bg-green-800 rounded-xl flex items-center justify-center">
-                <x-heroicon-o-squares-2x2 class="w-6 h-6 text-white" />
+                <img src="{{ asset('forest.png') }}" class="w-6 h-6 invert" alt="CLT Toolbox" />
             </div>
             <div class="leading-tight">
                 <div class="text-base font-bold text-gray-900">CLT Toolbox</div>

@@ -23,7 +23,43 @@
                     ID: SUP-{{ $supplier->created_at->format('Y') }}-{{ str_pad($supplier->id, 3, '0', STR_PAD_LEFT) }}
                 </p>
             </div>
-            <div class="flex items-center gap-2" x-data>
+            <div class="flex items-center gap-2" x-data="{ exportOpen: false }">
+                <div class="relative">
+                    <button @click="exportOpen = !exportOpen" @click.outside="exportOpen = false" type="button"
+                        class="flex items-center gap-2 text-sm font-medium text-gray-600 border border-gray-200 bg-white hover:bg-gray-50 px-4 py-2.5 rounded-lg transition-colors">
+                        <x-heroicon-o-arrow-down-tray class="w-4 h-4" />
+                        Export
+                        <x-heroicon-o-chevron-down class="w-3.5 h-3.5 text-gray-400" />
+                    </button>
+                    <div x-show="exportOpen" x-transition
+                        class="absolute right-0 top-full mt-1.5 w-52 bg-white border border-gray-200 rounded-xl shadow-lg z-20 py-1"
+                        style="display: none;">
+                        <p class="text-xs font-semibold text-gray-400 uppercase tracking-wider px-3 py-1.5">Format</p>
+                        <a href="{{ route('suppliers.export.single', [$supplier, 'format' => 'json']) }}"
+                            class="flex items-center gap-2.5 px-3 py-2 text-sm text-gray-600 hover:bg-gray-50">
+                            <span class="w-5 text-center text-xs font-bold text-blue-600">{ }</span>
+                            JSON
+                        </a>
+                        <a href="{{ route('suppliers.export.single', [$supplier, 'format' => 'csv']) }}"
+                            class="flex items-center gap-2.5 px-3 py-2 text-sm text-gray-600 hover:bg-gray-50">
+                            <span class="w-5 text-center text-xs font-bold text-green-600">CSV</span>
+                            CSV
+                        </a>
+                        <div class="border-t border-gray-100 mt-1 pt-1">
+                            <p class="text-xs font-semibold text-gray-400 uppercase tracking-wider px-3 py-1.5">Excel</p>
+                            <a href="{{ route('suppliers.export.single', [$supplier, 'format' => 'xlsx']) }}"
+                                class="flex items-center gap-2.5 px-3 py-2 text-sm text-gray-600 hover:bg-gray-50">
+                                <span class="w-5 text-center text-xs font-bold text-emerald-600">XLS</span>
+                                Multi-Sheet
+                            </a>
+                            <a href="{{ route('suppliers.export.single', [$supplier, 'format' => 'xlsx_flat']) }}"
+                                class="flex items-center gap-2.5 px-3 py-2 text-sm text-gray-600 hover:bg-gray-50">
+                                <span class="w-5 text-center text-xs font-bold text-emerald-600">XLS</span>
+                                Single Table
+                            </a>
+                        </div>
+                    </div>
+                </div>
                 <a href="{{ route('suppliers.edit', $supplier) }}"
                     class="flex items-center gap-2 text-sm font-medium text-gray-700 border border-gray-200 bg-white hover:bg-gray-50 px-4 py-2.5 rounded-lg transition-colors">
                     <x-heroicon-o-pencil-square class="w-4 h-4" />
@@ -36,6 +72,7 @@
                     Delete
                 </button>
             </div>
+
         </div>
         <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-8">
             <div class="bg-white border border-gray-200 rounded-xl p-4">
@@ -101,6 +138,7 @@
                     </a>
                 </div>
             </div>
+
             <div class="overflow-x-auto">
                 <table class="w-full min-w-[800px]">
                     <thead>
@@ -256,7 +294,7 @@
 
     <div x-data="{ open: false, action: '' }" x-on:delete-layup.window="open = true; action = $event.detail.action" x-show="open"
         x-transition:enter="transition ease-out duration-200" x-transition:enter-start="opacity-0"
-        x-transition:enter-end="opacity-100" x-transition:leave="transition ease-in duration-150"
+        x-transition:enter-end="opacity-100" x-transition:leave="transition ease-in duration-150 pointer-events-none"
         x-transition:leave-start="opacity-100" x-transition:leave-end="opacity-0"
         class="fixed inset-0 z-50 flex items-center justify-center p-4" style="display: none;">
         <div class="absolute inset-0 bg-black/40 backdrop-blur-sm" @click="open = false"></div>
@@ -291,7 +329,7 @@
 
     <div x-data="{ open: false, action: '' }" x-on:delete-this-supplier.window="open = true; action = $event.detail.action"
         x-show="open" x-transition:enter="transition ease-out duration-200" x-transition:enter-start="opacity-0"
-        x-transition:enter-end="opacity-100" x-transition:leave="transition ease-in duration-150"
+        x-transition:enter-end="opacity-100" x-transition:leave="transition ease-in duration-150 pointer-events-none"
         x-transition:leave-start="opacity-100" x-transition:leave-end="opacity-0"
         class="fixed inset-0 z-50 flex items-center justify-center p-4" style="display: none;">
         <div class="absolute inset-0 bg-black/40 backdrop-blur-sm" @click="open = false"></div>

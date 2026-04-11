@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers;
 
+use App\Exports\SupplierFlatExport;
+use App\Exports\SupplierFullExport;
 use App\Exports\SuppliersExport;
 use App\Models\Supplier;
 use Illuminate\Http\Request;
@@ -132,6 +134,84 @@ class SupplierController extends Controller
                 ]);
             }
 
+            fclose($handle);
+        };
+
+        return response()->stream($callback, 200, $headers);
+    }
+
+    public function exportSingle(Request $request, Supplier $supplier)
+    {
+        $format = $request->format ?? 'json';
+        $supplier->load(['layups.layers']);
+
+        return match ($format) {
+            'csv'       => $this->exportSingleCsv($supplier),
+            'xlsx'      => Excel::download(new SupplierFullExport($supplier), "supplier-{$supplier->id}.xlsx"),
+            'xlsx_flat' => Excel::download(new SupplierFlatExport($supplier), "supplier-{$supplier->id}-flat.xlsx"),
+            default     => $this->exportSingleJson($supplier),
+        };
+    }
+
+    private function exportSingleJson(Supplier $supplier)
+    {
+        $data = [
+            'supplier' => [
+                'id'            => $supplier->id,
+                'name'          => $supplier->name,
+                'contact'       => $supplier->contact,
+                'address'       => $supplier->address,
+                'certification' => $supplier->certification,
+            ],
+            'layups' => $supplier->layups->map(fn($layup) => [
+                'id'      => $layup->id,
+                'name'    => $layup->name,
+                'species' => $layup->species,
+                'status'  => $layup->status,
+                'layers'  => $layup->layers->sortBy('layer_order')->map(fn($layer) => [
+                    'layer_order' => $layer->layer_order,
+                    'thickness'   => $layer->thickness,
+                    'width'       => $layer->width,
+                    'angle'       => $layer->angle,
+                ])->values(),
+            ]),
+        ];
+
+        return response()->json($data)
+            ->header('Content-Disposition', "attachment; filename=\"supplier-{$supplier->id}.json\"");
+    }
+
+    private function exportSingleCsv(Supplier $supplier)
+    {
+        $headers = [
+            'Content-Type'        => 'text/csv',
+            'Content-Disposition' => "attachment; filename=\"supplier-{$supplier->id}.csv\"",
+        ];
+
+        $callback = function () use ($supplier) {
+            $handle = fopen('php://output', 'w');
+            fputcsv($handle, [
+                'supplier_name', 'supplier_contact', 'supplier_address', 'supplier_certification',
+                'layup_name', 'layup_species', 'layup_status',
+                'layer_order', 'thickness', 'width', 'angle',
+            ]);
+            foreach ($supplier->layups as $layup) {
+                foreach ($layup->layers->sortBy('layer_order') as $layer) {
+                    fputcsv($handle, [
+                        $supplier->name,
+                        $supplier->contact ?? '',
+                        $supplier->address ?? '',
+                        $supplier->certification ?? '',
+                        $layup->name,
+                        $layup->species ?? '',
+                        $layup->status,
+                        $layer->layer_order,
+                        $layer->thickness,
+                        $layer->width,
+                        $layer->angle,
+                    ]);
+                }
+            }
             fclose($handle);
         };
 
