@@ -20,7 +20,7 @@ class SupplierLayersSheet implements FromCollection, WithHeadings, WithMapping, 
 
     public function headings(): array
     {
-        return ['Layup Name', 'Layer Order', 'Thickness (mm)', 'Width (mm)', 'Angle (°)'];
+        return ['layup_name', 'layer_order', 'thickness', 'width', 'angle'];
     }
 
     public function collection()

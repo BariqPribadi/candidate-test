@@ -63,6 +63,14 @@
                         @endif
                     </div>
                 </div>
+                <div x-data>
+                    <button type="button" @click="$dispatch('open-import-modal')"
+                        class="flex items-center gap-2 text-sm font-medium text-gray-600 border border-gray-200 bg-white hover:bg-gray-50 px-4 py-2 rounded-lg transition-colors">
+                        <x-heroicon-o-arrow-up-tray class="w-4 h-4" />
+                        Import
+                    </button>
+                </div>
+
                 <div class="relative" x-data="{ open: false }">
                     <button @click="open = !open" @click.outside="open = false" type="button"
                         class="flex items-center gap-2 text-sm font-medium text-gray-600 border border-gray-200 bg-white hover:bg-gray-50 px-4 py-2 rounded-lg transition-colors">
@@ -87,11 +95,19 @@
                             <span class="w-5 text-center text-xs font-bold text-green-600">CSV</span>
                             CSV
                         </a>
-                        <a href="{{ route('suppliers.export', array_merge(request()->query(), ['format' => 'xlsx'])) }}"
-                            class="flex items-center gap-2.5 px-3 py-2 text-sm text-gray-600 hover:bg-gray-50 rounded-lg transition-colors">
-                            <span class="w-5 text-center text-xs font-bold text-emerald-600">XLS</span>
-                            Excel (xlsx)
-                        </a>
+                        <div class="border-t border-gray-100 mt-1 pt-1">
+                            <p class="text-xs font-semibold text-gray-400 uppercase tracking-wider px-3 py-1.5">Excel</p>
+                            <a href="{{ route('suppliers.export', array_merge(request()->query(), ['format' => 'xlsx'])) }}"
+                                class="flex items-center gap-2.5 px-3 py-2 text-sm text-gray-600 hover:bg-gray-50 rounded-lg transition-colors">
+                                <span class="w-5 text-center text-xs font-bold text-emerald-600">XLS</span>
+                                Multi-Sheet
+                            </a>
+                            <a href="{{ route('suppliers.export', array_merge(request()->query(), ['format' => 'xlsx_flat'])) }}"
+                                class="flex items-center gap-2.5 px-3 py-2 text-sm text-gray-600 hover:bg-gray-50 rounded-lg transition-colors">
+                                <span class="w-5 text-center text-xs font-bold text-emerald-600">XLS</span>
+                                Single Table
+                            </a>
+                        </div>
                     </div>
                 </div>
             </div>
@@ -259,6 +275,8 @@
         </div>
     </div>
 
+
+
     <div x-data="{ open: false, action: '' }" x-on:delete-supplier.window="open = true; action = $event.detail.action" x-show="open"
         x-transition:enter="transition ease-out duration-200" x-transition:enter-start="opacity-0"
         x-transition:enter-end="opacity-100" x-transition:leave="transition ease-in duration-150 pointer-events-none"
@@ -293,4 +311,273 @@
             </div>
         </div>
     </div>
+
+    <div x-data="{
+        open: false,
+        file: null,
+        dragging: false,
+        strategy: 'resolve',
+        dryRun: false,
+        fileName: null,
+        handleFile(f) {
+            this.file = f;
+            this.fileName = f.name;
+        }
+    }" x-on:open-import-modal.window="open = true" x-show="open"
+        x-transition:enter="transition ease-out duration-200" x-transition:enter-start="opacity-0"
+        x-transition:enter-end="opacity-100" x-transition:leave="transition ease-in duration-150 pointer-events-none"
+        x-transition:leave-start="opacity-100" x-transition:leave-end="opacity-0"
+        class="fixed inset-0 z-50 flex items-center justify-center p-4" style="display: none;">
+        <div class="absolute inset-0 bg-black/40 backdrop-blur-sm" @click="open = false"></div>
+        <div x-show="open" x-transition:enter="transition ease-out duration-200"
+            x-transition:enter-start="opacity-0 scale-95" x-transition:enter-end="opacity-100 scale-100"
+            x-transition:leave="transition ease-in duration-150" x-transition:leave-start="opacity-100 scale-100"
+            x-transition:leave-end="opacity-0 scale-95" class="relative bg-white rounded-2xl shadow-xl w-full max-w-md">
+            <div class="flex items-center justify-between px-6 py-4 border-b border-gray-100">
+                <div>
+                    <h3 class="text-lg font-semibold text-gray-900">Import Supplier Data</h3>
+                    <p class="text-sm text-gray-400 mt-0.5">JSON, CSV, or Excel — up to 10MB</p>
+                </div>
+                <button @click="open = false" class="text-gray-400 hover:text-gray-600 transition-colors">
+                    <x-heroicon-o-x-mark class="w-5 h-5" />
+                </button>
+            </div>
+
+            <form action="{{ route('suppliers.import') }}" method="POST" enctype="multipart/form-data">
+                @csrf
+                <div class="px-6 py-5 space-y-5">
+                    <div class="relative border-2 border-dashed rounded-xl p-8 text-center transition-colors cursor-pointer"
+                        :class="dragging ? 'border-green-500 bg-green-50' : 'border-gray-200 hover:border-gray-300 bg-gray-50'"
+                        @dragover.prevent="dragging = true" @dragleave.prevent="dragging = false"
+                        @drop.prevent="dragging = false; handleFile($event.dataTransfer.files[0])"
+                        @click="$refs.fileInput.click()">
+
+                        <input type="file" name="file" accept=".json,.csv,.xlsx,.xls" class="hidden"
+                            x-ref="fileInput" @change="handleFile($event.target.files[0])">
+
+                        <template x-if="!fileName">
+                            <div>
+                                <x-heroicon-o-arrow-up-tray class="w-8 h-8 text-gray-300 mx-auto mb-3" />
+                                <p class="text-base font-medium text-gray-600">
+                                    <span class="text-green-700">Click to upload</span> or drag and drop
+                                </p>
+                                <p class="text-sm text-gray-400 mt-1">JSON, CSV, or Excel (.xlsx)</p>
+                            </div>
+                        </template>
+                        <template x-if="fileName">
+                            <div>
+                                <x-heroicon-o-document-check class="w-8 h-8 text-green-600 mx-auto mb-2" />
+                                <p class="text-base font-medium text-gray-800" x-text="fileName"></p>
+                                <p class="text-sm text-green-600 mt-1">File ready to import</p>
+                            </div>
+                        </template>
+                    </div>
+                    <div class="flex items-center gap-2 text-sm text-gray-400">
+                        <x-heroicon-o-arrow-down-tray class="w-4 h-4 shrink-0" />
+                        <span>Download template:</span>
+                        <a href="{{ route('suppliers.import.template', 'json') }}"
+                            class="text-green-700 hover:underline font-medium">JSON</a>
+                        <span>·</span>
+                        <a href="{{ route('suppliers.import.template', 'csv') }}"
+                            class="text-green-700 hover:underline font-medium">CSV</a>
+                        <span>·</span>
+                        <a href="{{ route('suppliers.import.template', 'xlsx') }}"
+                            class="text-green-700 hover:underline font-medium">Excel</a>
+                    </div>
+                    <div
+                        class="flex items-start gap-2 text-sm bg-amber-50 border border-amber-200 text-amber-700 px-3 py-2.5 rounded-lg">
+                        <x-heroicon-o-information-circle class="w-4 h-4 shrink-0 mt-0.5" />
+                        <span>For Excel import, use <span class="font-semibold">Single Table</span> format only.
+                            Multi-Sheet Excel exports are not supported for import.</span>
+                    </div>
+                    <div>
+                        <div class="flex items-center justify-between mb-1.5">
+                            <label class="block text-sm font-medium text-gray-700">Conflict Resolution Strategy</label>
+                            <template x-if="strategy === 'resolve'">
+                                <span class="text-xs font-semibold text-green-700 bg-green-50 border border-green-200 px-2 py-0.5 rounded-full">Recommended</span>
+                            </template>
+                            <template x-if="strategy === 'overwrite'">
+                                <span class="text-xs font-semibold text-red-700 bg-red-50 border border-red-200 px-2 py-0.5 rounded-full">Destructive</span>
+                            </template>
+                        </div>
+                        <div class="relative">
+                            <select name="conflict_strategy" x-model="strategy"
+                                class="w-full text-sm border border-gray-200 rounded-lg px-3 py-2.5 bg-white text-gray-700 focus:outline-none focus:ring-2 focus:ring-green-700 focus:border-transparent appearance-none">
+                                <option value="resolve">Resolve Conflicts Manually</option>
+                                <option value="duplicate">Duplicate Layup (suffix "imported")</option>
+                                <option value="overwrite">Overwrite Existing</option>
+                            </select>
+                            <x-heroicon-o-chevron-down
+                                class="w-4 h-4 text-gray-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                        </div>
+                        <p class="text-sm mt-1.5" :class="strategy === 'overwrite' ? 'text-red-500' : 'text-gray-400'">
+                            <template x-if="strategy === 'resolve'">
+                                <span>You will review each conflict side-by-side and decide to keep existing or accept incoming data.</span>
+                            </template>
+                            <template x-if="strategy === 'duplicate'">
+                                <span>Conflicting layups will be duplicated with an "(imported)" suffix for manual cleanup later.</span>
+                            </template>
+                            <template x-if="strategy === 'overwrite'">
+                                <span>Incoming data will permanently replace existing layups and layers. This cannot be undone.</span>
+                            </template>
+                        </p>
+                    </div>
+                    <label class="flex items-start gap-3 cursor-pointer group">
+                        <div class="mt-0.5">
+                            <input type="checkbox" name="dry_run" value="1" x-model="dryRun"
+                                class="w-4 h-4 rounded border-gray-300 text-green-700 focus:ring-green-700">
+                        </div>
+                        <div>
+                            <p class="text-sm font-medium text-gray-700 group-hover:text-gray-900 transition-colors">
+                                Run as Dry Run
+                            </p>
+                            <p class="text-sm text-gray-400 mt-0.5">Simulate the import process without saving changes to
+                                the database.</p>
+                        </div>
+                        <x-heroicon-o-beaker class="w-4 h-4 text-gray-300 shrink-0 ml-auto mt-0.5" />
+                    </label>
+                </div>
+                <div class="flex items-center justify-end gap-3 px-6 py-4 border-t border-gray-100">
+                    <button type="button" @click="open = false"
+                        class="px-4 py-2.5 text-sm font-medium text-gray-700 bg-gray-100 hover:bg-gray-200 rounded-lg transition-colors">
+                        Cancel
+                    </button>
+                    <button type="submit" :disabled="!fileName"
+                        class="flex items-center gap-2 px-4 py-2.5 text-sm font-medium text-white rounded-lg transition-colors"
+                        :class="fileName ? 'bg-green-800 hover:bg-green-900' : 'bg-gray-300 cursor-not-allowed'">
+                        <x-heroicon-o-document-arrow-up class="w-4 h-4" />
+                        <span x-text="dryRun ? 'Run Dry Run' : 'Confirm Import'"></span>
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <div x-data="{ open: {{ session('show_layer_conflict_modal') ? 'true' : 'false' }} }" x-show="open" x-transition:enter="transition ease-out duration-200"
+        x-transition:enter-start="opacity-0" x-transition:enter-end="opacity-100"
+        x-transition:leave="transition ease-in duration-150 pointer-events-none" x-transition:leave-start="opacity-100"
+        x-transition:leave-end="opacity-0" class="fixed inset-0 z-50 flex items-center justify-center p-4"
+        style="display: none;">
+
+        <div class="absolute inset-0 bg-black/40 backdrop-blur-sm"></div>
+
+        <div x-show="open" x-transition:enter="transition ease-out duration-200"
+            x-transition:enter-start="opacity-0 scale-95" x-transition:enter-end="opacity-100 scale-100"
+            x-transition:leave="transition ease-in duration-150" x-transition:leave-start="opacity-100 scale-100"
+            x-transition:leave-end="opacity-0 scale-95"
+            class="relative bg-white rounded-2xl shadow-xl w-full max-w-md p-6">
+
+            <div class="w-12 h-12 bg-amber-50 rounded-full flex items-center justify-center mx-auto mb-4">
+                <x-heroicon-o-exclamation-triangle class="w-6 h-6 text-amber-500" />
+            </div>
+
+            @php
+                $alreadyDuplicatedCount = session('already_duplicated_count', 0);
+                $layerConflictCount = session('layer_conflict_count', 0);
+                $duplicateInFileCount = session('duplicate_in_file_count', 0);
+                $noLayupCount = session('no_layup_count', 0);
+                $canImportAnyway = $alreadyDuplicatedCount === 0 && $duplicateInFileCount === 0;
+                $allConflicts = collect(session('import_conflicts', []));
+            @endphp
+
+            <h3 class="text-lg font-semibold text-gray-900 text-center">
+                @if ($duplicateInFileCount > 0)
+                    Invalid File — Duplicate Layer Order
+                @elseif ($alreadyDuplicatedCount > 0)
+                    Cannot Duplicate — Already Imported
+                @else
+                    Layer Conflict Detected
+                @endif
+            </h3>
+
+            @if ($duplicateInFileCount > 0)
+                <p class="text-base text-gray-500 text-center mt-2">
+                    <span class="font-semibold text-gray-700">{{ $duplicateInFileCount }} layup(s)</span>
+                    in the file contain duplicate <code class="text-xs bg-gray-100 px-1 py-0.5 rounded">layer_order</code>
+                    values.
+                    Layer order must be unique within each layup. Please fix the file before importing.
+                </p>
+                <div class="mt-4 bg-red-50 border border-red-200 rounded-xl p-4 text-sm text-red-800">
+                    <p class="font-semibold mb-1">Layups with duplicate layer_order in file:</p>
+                    <ul class="list-disc list-inside space-y-0.5 text-red-700">
+                        @foreach ($allConflicts->where('type', 'duplicate_layer_order_in_file') as $c)
+                            <li>
+                                <span class="font-medium">{{ $c['layup'] }}</span>
+                                <span class="opacity-60">({{ $c['supplier'] }})</span>
+                                — order(s): {{ implode(', ', $c['duplicate_orders']) }}
+                            </li>
+                        @endforeach
+                    </ul>
+                </div>
+            @elseif ($alreadyDuplicatedCount > 0)
+                <p class="text-base text-gray-500 text-center mt-2">
+                    <span class="font-semibold text-gray-700">{{ $alreadyDuplicatedCount }} layup(s)</span>
+                    already have an "(imported)" version. Duplicating again would create ambiguous data.
+                    @if ($layerConflictCount > 0)
+                        Additionally, <span class="font-semibold text-gray-700">{{ $layerConflictCount }} layer order
+                            conflict(s)</span> were found.
+                    @endif
+                </p>
+                <div class="mt-4 bg-amber-50 border border-amber-200 rounded-xl p-4 text-sm text-amber-800">
+                    <p class="font-semibold mb-1">Layups that cannot be auto-duplicated:</p>
+                    <ul class="list-disc list-inside space-y-0.5 text-amber-700">
+                        @foreach ($allConflicts->where('type', 'layup_already_duplicated') as $c)
+                            <li>{{ $c['layup'] }} <span class="opacity-60">(under {{ $c['supplier'] }})</span></li>
+                        @endforeach
+                    </ul>
+                </div>
+            @else
+                <p class="text-base text-gray-500 text-center mt-2">
+                    <span class="font-semibold text-gray-700">{{ $layerConflictCount }} layer order conflict(s)</span>
+                    found in the import file. Since layers have no name, they cannot be suffixed automatically.
+                </p>
+            @endif
+
+            @if ($noLayupCount > 0)
+                <div class="mt-3 bg-blue-50 border border-blue-200 rounded-xl p-3 text-sm text-blue-700">
+                    <p class="font-semibold mb-1">{{ $noLayupCount }} supplier(s) will be skipped:</p>
+                    <ul class="list-disc list-inside space-y-0.5 text-blue-600">
+                        @foreach ($allConflicts->where('type', 'supplier_no_layup') as $c)
+                            <li>{{ $c['supplier'] }} — already exists but has no layups in the file</li>
+                        @endforeach
+                    </ul>
+                </div>
+            @endif
+
+            <div class="mt-4 bg-gray-50 border border-gray-200 rounded-xl p-4 space-y-2">
+                <p class="text-sm font-semibold text-gray-700">How would you like to proceed?</p>
+                <ul class="space-y-1.5 text-sm text-gray-500 list-disc list-inside">
+                    @if ($canImportAnyway)
+                        <li><span class="font-medium text-gray-700">Import Anyway</span> — all layers will be placed in a
+                            new duplicated layup with "(imported)" suffix</li>
+                    @endif
+                    <li><span class="font-medium text-gray-700">Resolve Conflicts</span> — review each conflict manually
+                        (coming soon)</li>
+                    <li><span class="font-medium text-gray-700">Cancel</span> — abort the import entirely</li>
+                </ul>
+            </div>
+
+            <div class="flex flex-col gap-2 mt-6">
+                @if ($canImportAnyway)
+                    <form action="{{ route('suppliers.import.execute') }}" method="POST">
+                        @csrf
+                        <input type="hidden" name="action" value="proceed">
+                        <button type="submit"
+                            class="w-full px-4 py-2.5 text-sm font-medium text-white bg-green-800 hover:bg-green-900 rounded-lg transition-colors">
+                            Import Anyway (with Duplicate)
+                        </button>
+                    </form>
+                @endif
+                <form action="{{ route('suppliers.import.execute') }}" method="POST">
+                    @csrf
+                    <input type="hidden" name="action" value="cancel">
+                    <button type="submit"
+                        class="w-full px-4 py-2.5 text-sm font-medium text-gray-700 bg-gray-100 hover:bg-gray-200 rounded-lg transition-colors">
+                        Cancel Import
+                    </button>
+                </form>
+            </div>
+        </div>
+    </div>
+    @include('suppliers.partials.conflict-resolution-modal')
 @endsection

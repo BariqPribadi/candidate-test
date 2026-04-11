@@ -2,14 +2,22 @@
 
 namespace App\Http\Controllers;
 
-use App\Exports\CltLayupsExport;
+use App\Exports\ImportTemplateExport;
+use App\Exports\LayupFlatExport;
+use App\Exports\LayupFullExport;
+use App\Exports\LayupsExport;
+use App\Exports\LayupsFullExport;
+use App\Http\Controllers\Concerns\BuildsImportMessage;
 use App\Models\CltLayup;
 use App\Models\Supplier;
+use App\Services\CltImportService;
 use Illuminate\Http\Request;
 use Maatwebsite\Excel\Facades\Excel;
 
 class CltLayupController extends Controller
 {
+    use BuildsImportMessage;
+
     /**
      * Display a listing of the resource.
      */
@@ -20,6 +28,8 @@ class CltLayupController extends Controller
             ->pluck('species')
             ->filter()
             ->values();
+
+        $allSuppliers = Supplier::orderBy('name')->get();
 
         $layups = CltLayup::with('supplier')
             ->withCount('layers')
@@ -34,7 +44,7 @@ class CltLayupController extends Controller
             ->paginate(8)
             ->withQueryString();
 
-        return view('layups.index', compact('layups', 'allSpecies'));
+        return view('layups.index', compact('layups', 'allSpecies', 'allSuppliers'));
     }
 
     /**
@@ -63,9 +73,14 @@ class CltLayupController extends Controller
             'status' => 'required|in:active,draft,archived',
         ]);
 
-        $supplier->layups()->create($validated);
+        try {
+            $layup = $supplier->layups()->create($validated);
+        } catch (\Exception) {
+            return redirect()->back()->withInput()->with('error', 'Failed to create layup. Please try again.');
+        }
 
-        return redirect()->route('suppliers.show', $supplier);
+        return redirect()->route('suppliers.show', $supplier)
+            ->with('success', "Layup \"{$layup->name}\" has been created.");
     }
 
     public function storeStandalone(Request $request)
@@ -77,9 +92,14 @@ class CltLayupController extends Controller
             'status' => 'required|in:active,draft,archived',
         ]);
 
-        CltLayup::create($validated);
+        try {
+            $layup = CltLayup::create($validated);
+        } catch (\Exception) {
+            return redirect()->back()->withInput()->with('error', 'Failed to create layup. Please try again.');
+        }
 
-        return redirect()->route('layups.index');
+        return redirect()->route('layups.index')
+            ->with('success', "Layup \"{$layup->name}\" has been created.");
     }
 
     /**
@@ -111,12 +131,18 @@ class CltLayupController extends Controller
             'status' => 'required|in:active,draft,archived',
         ]);
 
-        $layup->update($validated);
+        try {
+            $layup->update($validated);
+        } catch (\Exception) {
+            return redirect()->back()->withInput()->with('error', 'Failed to update layup. Please try again.');
+        }
+
+        $message = "Layup \"{$layup->name}\" has been updated.";
 
         return match ($request->redirect_back) {
-            'index' => redirect()->route('layups.index'),
-            'layup_show' => redirect()->route('suppliers.layups.show', [$supplier, $layup]),
-            default => redirect()->route('suppliers.show', $supplier),
+            'index'      => redirect()->route('layups.index')->with('success', $message),
+            'layup_show' => redirect()->route('suppliers.layups.show', [$supplier, $layup])->with('success', $message),
+            default      => redirect()->route('suppliers.show', $supplier)->with('success', $message),
         };
     }
 
@@ -125,67 +151,86 @@ class CltLayupController extends Controller
      */
     public function destroy(Request $request, Supplier $supplier, CltLayup $layup)
     {
-        $layup->delete();
+        $name = $layup->name;
+
+        try {
+            $layup->delete();
+        } catch (\Exception) {
+            $errorTarget = $request->redirect_back === 'layups_index'
+                ? redirect()->route('layups.index')
+                : redirect()->route('suppliers.show', $supplier);
+
+            return $errorTarget->with('error', "Failed to delete layup \"{$name}\". Please try again.");
+        }
+
+        $message = "Layup \"{$name}\" has been deleted.";
 
         return $request->redirect_back === 'layups_index'
-            ? redirect()->route('layups.index')
-            : redirect()->route('suppliers.show', $supplier);
+            ? redirect()->route('layups.index')->with('success', $message)
+            : redirect()->route('suppliers.show', $supplier)->with('success', $message);
     }
 
     public function export(Request $request)
     {
         $format = $request->format ?? 'json';
-        $layups = CltLayup::with('supplier')
-            ->withCount('layers')
-            ->withSum('layers', 'thickness')
+        $layups = CltLayup::with(['supplier', 'layers' => fn ($q) => $q->orderBy('layer_order')])
             ->when($request->supplier_id, fn ($q, $id) => $q->where('supplier_id', $id))
             ->latest()
             ->get();
 
+        $supplierId = $request->supplier_id ? (int) $request->supplier_id : null;
+
         return match ($format) {
-            'csv' => $this->exportCsv($layups),
-            'xlsx' => Excel::download(new CltLayupsExport, 'layups.xlsx'),
-            default => $this->exportJson($layups)
+            'csv'       => $this->exportCsv($layups),
+            'xlsx'      => Excel::download(new LayupsFullExport($supplierId), 'layups.xlsx'),
+            'xlsx_flat' => Excel::download(new LayupsExport($supplierId), 'layups-flat.xlsx'),
+            default     => $this->exportJson($layups),
         };
     }
 
     private function exportJson($layups)
     {
         $data = $layups->map(fn ($l) => [
-            'id' => $l->id,
-            'name' => $l->name,
-            'supplier' => $l->supplier->name,
-            'species' => $l->species,
-            'status' => $l->status,
-            'layers_count' => $l->layers_count,
-            'total_thickness' => $l->layers_sum_thickness,
-            'created_at' => $l->created_at->toDateString(),
+            'layup_name'   => $l->name,
+            'supplier_name' => $l->supplier->name,
+            'species'      => $l->species,
+            'status'       => $l->status,
+            'layers_count' => $l->layers->count(),
+            'layers'       => $l->layers->map(fn ($r) => [
+                'layer_order' => $r->layer_order,
+                'thickness'   => $r->thickness,
+                'width'       => $r->width,
+                'angle'       => $r->angle,
+            ]),
         ]);
 
-        return response()->json($data)->header('Content-Disposition', 'attachment; filename="layups.json"');
+        return response()->json($data, 200, [
+            'Content-Disposition' => 'attachment; filename="layups.json"',
+        ], JSON_PRETTY_PRINT);
     }
 
     private function exportCsv($layups)
     {
         $headers = [
-            'Content-Type' => 'text/csv',
+            'Content-Type'        => 'text/csv',
             'Content-Disposition' => 'attachment; filename="layups.csv"',
         ];
 
         $callback = function () use ($layups) {
             $handle = fopen('php://output', 'w');
-            fputcsv($handle, ['ID', 'Name', 'Supplier', 'Species', 'Status', 'Layer Count', 'Total Thickness (mm)', 'Created At']);
+            fputcsv($handle, ['layup_name', 'supplier_name', 'species', 'status', 'layers_count', 'layer_order', 'thickness', 'width', 'angle']);
+
             foreach ($layups as $l) {
-                fputcsv($handle, [
-                    $l->id,
-                    $l->name,
-                    $l->supplier->name,
-                    $l->species ?? '',
-                    $l->status,
-                    $l->layers_count,
-                    $l->layers_sum_thickness ?? 0,
-                    $l->created_at->toDateString(),
-                ]);
+                $layersCount = $l->layers->count();
+
+                if ($l->layers->isEmpty()) {
+                    fputcsv($handle, [$l->name, $l->supplier->name, $l->species ?? '', $l->status, $layersCount, '', '', '', '']);
+                    continue;
+                }
+
+                foreach ($l->layers as $r) {
+                    fputcsv($handle, [$l->name, $l->supplier->name, $l->species ?? '', $l->status, $layersCount, $r->layer_order, $r->thickness, $r->width, $r->angle]);
+                }
             }
 
             fclose($handle);
@@ -193,4 +238,257 @@ class CltLayupController extends Controller
 
         return response()->stream($callback, 200, $headers);
     }
+
+    public function exportSingle(Request $request, CltLayup $layup)
+    {
+        $layup->load(['supplier', 'layers' => fn ($q) => $q->orderBy('layer_order')]);
+        $format = $request->format ?? 'json';
+        $filename = str($layup->name)->slug()->toString();
+
+        return match ($format) {
+            'csv'       => $this->exportSingleCsv($layup, $filename),
+            'xlsx'      => Excel::download(new LayupFullExport($layup), "{$filename}.xlsx"),
+            'xlsx_flat' => Excel::download(new LayupFlatExport($layup), "{$filename}-flat.xlsx"),
+            default     => $this->exportSingleJson($layup, $filename),
+        };
+    }
+
+    private function exportSingleJson(CltLayup $layup, string $filename)
+    {
+        $data = [
+            [
+                'layup_name'   => $layup->name,
+                'supplier_name' => $layup->supplier->name,
+                'species'      => $layup->species,
+                'status'       => $layup->status,
+                'layers_count' => $layup->layers->count(),
+                'layers'       => $layup->layers->map(fn ($l) => [
+                    'layer_order' => $l->layer_order,
+                    'thickness'   => $l->thickness,
+                    'width'       => $l->width,
+                    'angle'       => $l->angle,
+                ]),
+            ],
+        ];
+
+        return response()->json($data, 200, [
+            'Content-Disposition' => "attachment; filename=\"{$filename}.json\"",
+        ], JSON_PRETTY_PRINT);
+    }
+
+    private function exportSingleCsv(CltLayup $layup, string $filename)
+    {
+        $headers = [
+            'Content-Type'        => 'text/csv',
+            'Content-Disposition' => "attachment; filename=\"{$filename}.csv\"",
+        ];
+
+        $callback = function () use ($layup) {
+            $handle = fopen('php://output', 'w');
+            $layersCount = $layup->layers->count();
+            fputcsv($handle, ['layup_name', 'supplier_name', 'species', 'status', 'layers_count', 'layer_order', 'thickness', 'width', 'angle']);
+            if ($layup->layers->isEmpty()) {
+                fputcsv($handle, [$layup->name, $layup->supplier->name, $layup->species ?? '', $layup->status, $layersCount, '', '', '', '']);
+            } else {
+                foreach ($layup->layers as $layer) {
+                    fputcsv($handle, [
+                        $layup->name, $layup->supplier->name, $layup->species ?? '', $layup->status, $layersCount,
+                        $layer->layer_order, $layer->thickness, $layer->width, $layer->angle,
+                    ]);
+                }
+            }
+            fclose($handle);
+        };
+
+        return response()->stream($callback, 200, $headers);
+    }
+
+    public function import(Request $request)
+    {
+        $request->validate([
+            'file'              => 'required|file|mimes:json,csv,xlsx,xls|max:10240',
+            'supplier_id'       => 'required|exists:suppliers,id',
+            'conflict_strategy' => 'required|in:duplicate,overwrite,resolve',
+        ]);
+
+        $supplier = Supplier::findOrFail($request->supplier_id);
+        $service  = new CltImportService();
+
+        try {
+            $rawParsed = $service->parse($request->file('file'));
+
+            if (empty($rawParsed)) {
+                return redirect()->back()->with('error', 'The file contains no data. Please check the file format and content.');
+            }
+
+            $layups = collect($rawParsed)->flatMap(fn ($s) => $s['layups'] ?? [])->values()->all();
+
+            if (empty($layups)) {
+                return redirect()->back()->with('error', 'The file contains no layup data.');
+            }
+
+            $data = [[
+                'supplier_name' => $supplier->name,
+                'contact'       => $supplier->contact,
+                'address'       => $supplier->address,
+                'certification' => $supplier->certification,
+                'layups'        => $layups,
+            ]];
+
+            $conflicts         = $service->analyze($data);
+            $layerConflicts    = collect($conflicts)->where('type', 'layer_order')->values();
+            $alreadyDuplicated = in_array($request->conflict_strategy, ['overwrite', 'resolve'])
+                ? collect()
+                : collect($conflicts)->where('type', 'layup_already_duplicated')->values();
+            $duplicateInFile   = collect($conflicts)->where('type', 'duplicate_layer_order_in_file')->values();
+
+            if ($duplicateInFile->isNotEmpty()) {
+                session(['import_conflicts' => $conflicts]);
+                return redirect()->route('layups.index')
+                    ->with('show_layer_conflict_modal', true)
+                    ->with('layer_conflict_count', 0)
+                    ->with('already_duplicated_count', 0)
+                    ->with('duplicate_in_file_count', $duplicateInFile->count())
+                    ->with('no_layup_count', 0);
+            }
+
+            $hasDbConflict = $layerConflicts->isNotEmpty() || $alreadyDuplicated->isNotEmpty();
+
+            if ($hasDbConflict && $request->conflict_strategy !== 'overwrite') {
+                session([
+                    'import_data'      => $data,
+                    'import_strategy'  => $request->conflict_strategy,
+                    'import_conflicts' => $conflicts,
+                    'import_file_name' => $request->file('file')->getClientOriginalName(),
+                ]);
+
+                if ($request->conflict_strategy === 'resolve') {
+                    return redirect()->route('layups.index')
+                        ->with('show_conflict_resolver', true)
+                        ->with('layer_conflict_count', $layerConflicts->count())
+                        ->with('no_layup_count', 0);
+                }
+
+                return redirect()->route('layups.index')
+                    ->with('show_layer_conflict_modal', true)
+                    ->with('layer_conflict_count', $layerConflicts->count())
+                    ->with('already_duplicated_count', $alreadyDuplicated->count())
+                    ->with('duplicate_in_file_count', 0)
+                    ->with('no_layup_count', 0);
+            }
+
+            $effectiveStrategy = $request->conflict_strategy === 'resolve' ? 'duplicate' : $request->conflict_strategy;
+            $result = $service->execute($data, $effectiveStrategy);
+
+            if ($result['created'] === 0 && $result['duplicated'] === 0 && $result['updated'] === 0 && $result['rejected'] === 0) {
+                return redirect()->route('layups.index')
+                    ->with('info', 'Import skipped. All data in the file is perfectly identical to existing records.');
+            }
+
+            return redirect()->route('layups.index')->with('success', $this->buildImportMessage($result));
+
+        } catch (\Exception $e) {
+            return redirect()->back()->with('error', 'Import failed: ' . $e->getMessage());
+        }
+    }
+
+    public function importExecute(Request $request)
+    {
+        $request->validate(['action' => 'required|in:proceed,cancel']);
+
+        if ($request->action === 'cancel') {
+            session()->forget(['import_data', 'import_strategy', 'import_conflicts', 'import_file_name']);
+            return redirect()->route('layups.index')->with('info', 'Import cancelled.');
+        }
+
+        $strategy = session('import_strategy', 'duplicate');
+        $data     = session('import_data');
+        session()->forget(['import_data', 'import_strategy', 'import_conflicts', 'import_file_name']);
+
+        if (! $data) {
+            return redirect()->route('layups.index')->with('error', 'Import session expired. Please try again.');
+        }
+
+        $effectiveStrategy = $strategy === 'resolve' ? 'duplicate' : $strategy;
+        $service = new CltImportService();
+        $result  = $service->execute($data, $effectiveStrategy);
+
+        if ($result['created'] === 0 && $result['duplicated'] === 0 && $result['updated'] === 0 && $result['rejected'] === 0) {
+            return redirect()->route('layups.index')
+                ->with('info', 'Import skipped. All data in the file is perfectly identical to existing records.');
+        }
+
+        return redirect()->route('layups.index')->with('success', $this->buildImportMessage($result));
+    }
+
+    public function importResolve(Request $request)
+    {
+        $request->validate([
+            'resolutions'            => 'required|array|min:1',
+            'resolutions.*.supplier' => 'required|string',
+            'resolutions.*.layup'    => 'required|string',
+            'resolutions.*.decision' => 'required|in:keep,accept',
+        ]);
+
+        $data = session('import_data');
+
+        if (! $data) {
+            return redirect()->route('layups.index')
+                ->with('error', 'Import session expired. Please upload the file again.');
+        }
+
+        $decisionMap = collect($request->resolutions)
+            ->mapWithKeys(fn ($r) => ["{$r['supplier']}||{$r['layup']}" => $r['decision']])
+            ->all();
+
+        session()->forget(['import_data', 'import_strategy', 'import_conflicts', 'import_file_name']);
+
+        $service = new CltImportService();
+        $result  = $service->executeWithResolutions($data, $decisionMap);
+
+        if ($result['created'] === 0 && $result['updated'] === 0 && $result['skipped'] === 0) {
+            return redirect()->route('layups.index')
+                ->with('info', 'Import skipped. All resolved data matches existing records.');
+        }
+
+        $parts = [];
+        if ($result['created']  > 0) $parts[] = "{$result['created']} created";
+        if ($result['updated']  > 0) $parts[] = "{$result['updated']} updated (incoming accepted)";
+        if ($result['skipped']  > 0) $parts[] = "{$result['skipped']} kept existing";
+        if ($result['rejected'] > 0) $parts[] = "{$result['rejected']} rejected";
+
+        return redirect()->route('layups.index')
+            ->with('success', 'Import complete. ' . implode(', ', $parts) . '.');
+    }
+
+    public function importTemplate(string $format)
+    {
+        return match ($format) {
+            'csv'  => $this->templateCsv(),
+            'xlsx' => Excel::download(new ImportTemplateExport, 'layup-import-template.xlsx'),
+            default => response()->json([
+                [
+                    'layup_name' => 'Layup A', 'species' => 'Pine', 'status' => 'active',
+                    'layers'     => [
+                        ['layer_order' => 1, 'thickness' => 40, 'width' => 1200, 'angle' => 0],
+                        ['layer_order' => 2, 'thickness' => 35, 'width' => 1200, 'angle' => 90],
+                    ],
+                ],
+            ], 200, ['Content-Disposition' => 'attachment; filename="layup-import-template.json"'], JSON_PRETTY_PRINT),
+        };
+    }
+
+    private function templateCsv()
+    {
+        $headers = ['Content-Type' => 'text/csv', 'Content-Disposition' => 'attachment; filename="layup-import-template.csv"'];
+        return response()->stream(function () {
+            $handle = fopen('php://output', 'w');
+            fputcsv($handle, ['layup_name', 'species', 'status', 'layer_order', 'thickness', 'width', 'angle']);
+            fputcsv($handle, ['Layup A', 'Pine', 'active', 1, 40, 1200, 0]);
+            fputcsv($handle, ['Layup A', 'Pine', 'active', 2, 35, 1200, 90]);
+            fputcsv($handle, ['Layup B', 'Oak',  'draft',  1, 50, 1000, 0]);
+            fclose($handle);
+        }, 200, $headers);
+    }
 }
+

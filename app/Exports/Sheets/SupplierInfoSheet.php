@@ -18,17 +18,17 @@ class SupplierInfoSheet implements FromArray, WithHeadings, WithTitle
 
     public function headings(): array
     {
-        return ['ID', 'Name', 'Contact', 'Address', 'Certification'];
+        return ['supplier_name', 'contact', 'address', 'certification', 'layups_count'];
     }
 
     public function array(): array
     {
         return [[
-            $this->supplier->id,
             $this->supplier->name,
             $this->supplier->contact ?? '',
             $this->supplier->address ?? '',
             $this->supplier->certification ?? '',
+            $this->supplier->layups->count(),
         ]];
     }
 }

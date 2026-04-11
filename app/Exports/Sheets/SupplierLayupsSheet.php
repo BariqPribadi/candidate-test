@@ -19,21 +19,21 @@ class SupplierLayupsSheet implements FromCollection, WithHeadings, WithMapping, 
 
     public function headings(): array
     {
-        return ['ID', 'Name', 'Species', 'Status'];
+        return ['layup_name', 'species', 'status', 'layers_count'];
     }
 
     public function collection()
     {
-        return $this->supplier->layups;
+        return $this->supplier->layups->loadCount('layers');
     }
 
     public function map($layup): array
     {
         return [
-            $layup->id,
             $layup->name,
             $layup->species ?? '',
             $layup->status,
+            $layup->layers_count,
         ];
     }
 }

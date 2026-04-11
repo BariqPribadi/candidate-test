@@ -2,14 +2,12 @@
 
 namespace App\Exports;
 
-use App\Models\CltLayer;
 use App\Models\Supplier;
-use Maatwebsite\Excel\Concerns\FromCollection;
+use Maatwebsite\Excel\Concerns\FromArray;
 use Maatwebsite\Excel\Concerns\WithHeadings;
-use Maatwebsite\Excel\Concerns\WithMapping;
 use Maatwebsite\Excel\Concerns\WithTitle;
 
-class SupplierFlatExport implements FromCollection, WithHeadings, WithMapping, WithTitle
+class SupplierFlatExport implements FromArray, WithHeadings, WithTitle
 {
     public function __construct(protected Supplier $supplier) {}
 
@@ -21,35 +19,38 @@ class SupplierFlatExport implements FromCollection, WithHeadings, WithMapping, W
     public function headings(): array
     {
         return [
-            'Supplier Name', 'Contact', 'Address', 'Certification',
-            'Layup Name', 'Species', 'Status',
-            'Layer Order', 'Thickness (mm)', 'Width (mm)', 'Angle (°)',
+            'supplier_name', 'contact', 'address', 'certification', 'layups_count',
+            'layup_name', 'species', 'status', 'layers_count',
+            'layer_order', 'thickness', 'width', 'angle',
         ];
     }
 
-    public function collection()
+    public function array(): array
     {
-        return CltLayer::whereIn('layup_id', $this->supplier->layups->pluck('id'))
-            ->with('layup')
-            ->orderBy('layup_id')
-            ->orderBy('layer_order')
-            ->get();
-    }
+        $rows        = [];
+        $layupsCount = $this->supplier->layups->count();
 
-    public function map($layer): array
-    {
-        return [
-            $this->supplier->name,
-            $this->supplier->contact ?? '',
-            $this->supplier->address ?? '',
-            $this->supplier->certification ?? '',
-            $layer->layup->name,
-            $layer->layup->species ?? '',
-            $layer->layup->status,
-            $layer->layer_order,
-            $layer->thickness,
-            $layer->width,
-            $layer->angle,
-        ];
+        foreach ($this->supplier->layups as $l) {
+            $layersCount = $l->layers->count();
+
+            if ($l->layers->isEmpty()) {
+                $rows[] = [
+                    $this->supplier->name, $this->supplier->contact ?? '', $this->supplier->address ?? '', $this->supplier->certification ?? '', $layupsCount,
+                    $l->name, $l->species ?? '', $l->status, $layersCount,
+                    '', '', '', '',
+                ];
+                continue;
+            }
+
+            foreach ($l->layers->sortBy('layer_order') as $r) {
+                $rows[] = [
+                    $this->supplier->name, $this->supplier->contact ?? '', $this->supplier->address ?? '', $this->supplier->certification ?? '', $layupsCount,
+                    $l->name, $l->species ?? '', $l->status, $layersCount,
+                    $r->layer_order, $r->thickness, $r->width, $r->angle,
+                ];
+            }
+        }
+
+        return $rows;
     }
 }

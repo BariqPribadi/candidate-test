@@ -119,16 +119,23 @@
                             style="display: none;">
                             <a href="{{ route('layups.export', ['format' => 'json', 'supplier_id' => $supplier->id]) }}"
                                 class="flex items-center gap-2 px-4 py-2 text-sm text-gray-700 hover:bg-gray-50">
-                                JSON
+                                <span class="text-xs font-bold text-blue-600">{ }</span> JSON
                             </a>
                             <a href="{{ route('layups.export', ['format' => 'csv', 'supplier_id' => $supplier->id]) }}"
                                 class="flex items-center gap-2 px-4 py-2 text-sm text-gray-700 hover:bg-gray-50">
-                                CSV
+                                <span class="text-xs font-bold text-green-600">CSV</span> CSV
                             </a>
-                            <a href="{{ route('layups.export', ['format' => 'xlsx', 'supplier_id' => $supplier->id]) }}"
-                                class="flex items-center gap-2 px-4 py-2 text-sm text-gray-700 hover:bg-gray-50">
-                                XLSX
-                            </a>
+                            <div class="border-t border-gray-100 mt-1 pt-1">
+                                <p class="text-xs font-semibold text-gray-400 uppercase tracking-wider px-4 py-1">Excel</p>
+                                <a href="{{ route('layups.export', ['format' => 'xlsx', 'supplier_id' => $supplier->id]) }}"
+                                    class="flex items-center gap-2 px-4 py-2 text-sm text-gray-700 hover:bg-gray-50">
+                                    <span class="text-xs font-bold text-emerald-600">XLS</span> Multi-Sheet
+                                </a>
+                                <a href="{{ route('layups.export', ['format' => 'xlsx_flat', 'supplier_id' => $supplier->id]) }}"
+                                    class="flex items-center gap-2 px-4 py-2 text-sm text-gray-700 hover:bg-gray-50">
+                                    <span class="text-xs font-bold text-emerald-600">XLS</span> Single Table
+                                </a>
+                            </div>
                         </div>
                     </div>
                     <a href="{{ route('suppliers.layups.create', $supplier) }}"

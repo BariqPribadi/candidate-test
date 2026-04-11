@@ -3,32 +3,43 @@
 namespace App\Exports;
 
 use App\Models\Supplier;
-use Maatwebsite\Excel\Concerns\FromCollection;
+use Maatwebsite\Excel\Concerns\FromArray;
 use Maatwebsite\Excel\Concerns\WithHeadings;
-use Maatwebsite\Excel\Concerns\WithMapping;
 
-class SuppliersExport implements FromCollection, WithHeadings, WithMapping
+class SuppliersExport implements FromArray, WithHeadings
 {
-    public function collection()
-    {
-        return Supplier::withCount('layups')->latest()->get();
-    }
-
     public function headings(): array
     {
-        return ['ID', 'Name', 'Contact', 'Address', 'Certification', 'Total Layups', 'Created At'];
+        return ['supplier_name', 'contact', 'address', 'certification', 'layups_count', 'layup_name', 'species', 'status', 'layers_count', 'layer_order', 'thickness', 'width', 'angle'];
     }
 
-    public function map($supplier): array
+    public function array(): array
     {
-        return [
-            $supplier->id,
-            $supplier->name,
-            $supplier->contact ?? '',
-            $supplier->address ?? '',
-            $supplier->certification ?? '',
-            $supplier->layups_count,
-            $supplier->created_at->toDateString(),
-        ];
+        $rows      = [];
+        $suppliers = Supplier::with(['layups.layers' => fn ($q) => $q->orderBy('layer_order')])->latest()->get();
+
+        foreach ($suppliers as $s) {
+            $layupsCount = $s->layups->count();
+
+            if ($s->layups->isEmpty()) {
+                $rows[] = [$s->name, $s->contact ?? '', $s->address ?? '', $s->certification ?? '', $layupsCount, '', '', '', '', '', '', '', ''];
+                continue;
+            }
+
+            foreach ($s->layups as $l) {
+                $layersCount = $l->layers->count();
+
+                if ($l->layers->isEmpty()) {
+                    $rows[] = [$s->name, $s->contact ?? '', $s->address ?? '', $s->certification ?? '', $layupsCount, $l->name, $l->species ?? '', $l->status, $layersCount, '', '', '', ''];
+                    continue;
+                }
+
+                foreach ($l->layers as $r) {
+                    $rows[] = [$s->name, $s->contact ?? '', $s->address ?? '', $s->certification ?? '', $layupsCount, $l->name, $l->species ?? '', $l->status, $layersCount, $r->layer_order, $r->thickness, $r->width, $r->angle];
+                }
+            }
+        }
+
+        return $rows;
     }
 }
