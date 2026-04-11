@@ -23,4 +23,8 @@ yarn-error.log
 /.zed
 .DS_Store
 
-
+/resources/views/auth/login-old.blade.php
+/resources/views/auth/register-old.blade.php
+/resources/views/layouts/app-old.blade.php
+/resources/views/layouts/guest-old.blade.php
+/resources/views/layouts/navigation-old.blade.php
