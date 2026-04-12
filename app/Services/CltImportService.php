@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Contracts\CltImportContract;
 use App\Models\CltLayup;
 use App\Models\Supplier;
 use Illuminate\Http\UploadedFile;
@@ -9,7 +10,7 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Maatwebsite\Excel\Facades\Excel;
 
-class CltImportService
+class CltImportService implements CltImportContract
 {
     public function parse(UploadedFile $file): array
     {
@@ -193,6 +194,75 @@ class CltImportService
                 }
             }
         });
+
+        return $result;
+    }
+
+    public function dryRun(array $data, string $strategy = 'duplicate'): array
+    {
+        $result = ['created' => 0, 'duplicated' => 0, 'updated' => 0, 'skipped' => 0, 'rejected' => 0, 'conflicts' => [], 'blocked' => false];
+
+        $conflicts = $this->analyze($data);
+        $result['conflicts'] = $conflicts;
+
+        if (collect($conflicts)->where('type', 'duplicate_layer_order_in_file')->isNotEmpty()) {
+            $result['blocked'] = true;
+            return $result;
+        }
+
+        $allSuppliers = Supplier::all();
+
+        foreach ($data as $supplierData) {
+            $supplier      = $this->findInCollection($allSuppliers, $supplierData['supplier_name'], 'name');
+            $isNewSupplier = ! $supplier;
+
+            if ($isNewSupplier) {
+                $result['created']++;
+            }
+
+            if (empty($supplierData['layups'])) {
+                $result['rejected']++;
+                continue;
+            }
+
+            if ($isNewSupplier) {
+                $result['created'] += count($supplierData['layups']);
+                continue;
+            }
+
+            $existingLayups = CltLayup::where('supplier_id', $supplier->id)->get();
+
+            foreach ($supplierData['layups'] as $layupData) {
+                $existingLayup = $this->findInCollection($existingLayups, $layupData['layup_name'], 'name');
+
+                if (! $existingLayup) {
+                    $result['created']++;
+                    continue;
+                }
+
+                $existingLayers = $existingLayup->layers()->get()->keyBy('layer_order');
+                $incomingLayers = $layupData['layers'] ?? [];
+                $allIdentical   = count($incomingLayers) === $existingLayers->count()
+                    && collect($incomingLayers)->every(function ($ld) use ($existingLayers) {
+                        $e = $existingLayers->get($ld['layer_order']);
+                        return $e
+                            && (float) $e->thickness === (float) $ld['thickness']
+                            && (float) $e->width     === (float) $ld['width']
+                            && (float) $e->angle     === (float) $ld['angle'];
+                    });
+
+                if ($allIdentical) {
+                    $result['skipped']++;
+                    continue;
+                }
+
+                if ($strategy === 'overwrite') {
+                    $result['updated']++;
+                } else {
+                    $result['duplicated']++;
+                }
+            }
+        }
 
         return $result;
     }

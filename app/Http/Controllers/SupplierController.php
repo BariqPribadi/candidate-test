@@ -2,20 +2,27 @@
 
 namespace App\Http\Controllers;
 
+use App\Contracts\CltImportContract;
 use App\Exports\ImportTemplateExport;
 use App\Exports\SupplierFlatExport;
 use App\Exports\SupplierFullExport;
 use App\Exports\SuppliersExport;
 use App\Exports\SuppliersFullExport;
 use App\Http\Controllers\Concerns\BuildsImportMessage;
+use App\Http\Requests\ImportExecuteRequest;
+use App\Http\Requests\ResolveImportRequest;
+use App\Http\Requests\Supplier\ImportSupplierRequest;
+use App\Http\Requests\Supplier\StoreSupplierRequest;
+use App\Http\Requests\Supplier\UpdateSupplierRequest;
 use App\Models\Supplier;
-use App\Services\CltImportService;
 use Illuminate\Http\Request;
 use Maatwebsite\Excel\Facades\Excel;
 
 class SupplierController extends Controller
 {
     use BuildsImportMessage;
+
+    public function __construct(private CltImportContract $importService) {}
 
     public function index(Request $request)
     {
@@ -35,14 +42,9 @@ class SupplierController extends Controller
         return view('suppliers.create');
     }
 
-    public function store(Request $request)
+    public function store(StoreSupplierRequest $request)
     {
-        $validated = $request->validate([
-            'name' => 'required|string|max:255',
-            'contact' => 'nullable|string|max:255',
-            'address' => 'nullable|string|max:500',
-            'certification' => 'nullable|string|max:255',
-        ]);
+        $validated = $request->validated();
 
         try {
             $supplier = Supplier::create($validated);
@@ -70,14 +72,9 @@ class SupplierController extends Controller
         return view('suppliers.edit', compact('supplier'));
     }
 
-    public function update(Request $request, Supplier $supplier)
+    public function update(UpdateSupplierRequest $request, Supplier $supplier)
     {
-        $validated = $request->validate([
-            'name' => 'required|string|max:255',
-            'contact' => 'nullable|string|max:255',
-            'address' => 'nullable|string|max:500',
-            'certification' => 'nullable|string|max:255',
-        ]);
+        $validated = $request->validated();
 
         try {
             $supplier->update($validated);
@@ -268,23 +265,23 @@ class SupplierController extends Controller
         return response()->stream($callback, 200, $headers);
     }
 
-    public function import(Request $request)
+    public function import(ImportSupplierRequest $request)
     {
-        $request->validate([
-            'file'              => 'required|file|mimes:json,csv,xlsx,xls|max:10240',
-            'conflict_strategy' => 'required|in:duplicate,overwrite,resolve',
-        ]);
-
-        $service = new CltImportService();
-
         try {
-            $data = $service->parse($request->file('file'));
+            $data = $this->importService->parse($request->file('file'));
 
             if (empty($data)) {
                 return redirect()->back()->with('error', 'The file contains no supplier data. Please check the file format and content.');
             }
 
-            $conflicts         = $service->analyze($data);
+            if ($request->boolean('dry_run')) {
+                $effectiveStrategy = $request->conflict_strategy === 'resolve' ? 'duplicate' : $request->conflict_strategy;
+                $preview           = $this->importService->dryRun($data, $effectiveStrategy);
+
+                return redirect()->route('suppliers.index')->with('dry_run_result', $preview);
+            }
+
+            $conflicts         = $this->importService->analyze($data);
             $layerConflicts    = collect($conflicts)->where('type', 'layer_order')->values();
             $alreadyDuplicated = in_array($request->conflict_strategy, ['overwrite', 'resolve'])
                 ? collect()
@@ -329,7 +326,7 @@ class SupplierController extends Controller
             }
 
             $effectiveStrategy = $request->conflict_strategy === 'resolve' ? 'duplicate' : $request->conflict_strategy;
-            $result = $service->execute($data, $effectiveStrategy);
+            $result = $this->importService->execute($data, $effectiveStrategy);
 
             if ($result['created'] === 0 && $result['duplicated'] === 0 && $result['updated'] === 0 && $result['rejected'] === 0) {
                 return redirect()->route('suppliers.index')
@@ -400,9 +397,8 @@ class SupplierController extends Controller
         return response()->stream($callback, 200, $headers);
     }
 
-    public function importExecute(Request $request)
+    public function importExecute(ImportExecuteRequest $request)
     {
-        $request->validate(['action' => 'required|in:proceed,cancel']);
 
         if ($request->action === 'cancel') {
             session()->forget(['import_data', 'import_strategy', 'import_conflicts', 'import_file_name']);
@@ -417,8 +413,7 @@ class SupplierController extends Controller
             return redirect()->route('suppliers.index')->with('error', 'Import session expired. Please try again.');
         }
 
-        $service = new CltImportService();
-        $result  = $service->execute($data, $strategy);
+        $result = $this->importService->execute($data, $strategy);
 
         if ($result['created'] === 0 && $result['duplicated'] === 0 && $result['updated'] === 0 && $result['rejected'] === 0) {
             return redirect()->route('suppliers.index')
@@ -429,14 +424,8 @@ class SupplierController extends Controller
             ->with('success', $this->buildImportMessage($result));
     }
 
-    public function importResolve(Request $request)
+    public function importResolve(ResolveImportRequest $request)
     {
-        $request->validate([
-            'resolutions'              => 'required|array|min:1',
-            'resolutions.*.supplier'   => 'required|string',
-            'resolutions.*.layup'      => 'required|string',
-            'resolutions.*.decision'   => 'required|in:keep,accept',
-        ]);
     
         $data = session('import_data');
     
@@ -451,8 +440,7 @@ class SupplierController extends Controller
     
         session()->forget(['import_data', 'import_strategy', 'import_conflicts', 'import_file_name']);
     
-        $service = new CltImportService();
-        $result  = $service->executeWithResolutions($data, $decisionMap);
+        $result = $this->importService->executeWithResolutions($data, $decisionMap);
     
         if ($result['created'] === 0 && $result['updated'] === 0 && $result['skipped'] === 0) {
             return redirect()->route('suppliers.index')

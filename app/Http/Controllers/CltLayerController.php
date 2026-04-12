@@ -2,8 +2,13 @@
 
 namespace App\Http\Controllers;
 
-use App\Exports\LayersExport;
 use App\Exports\LayerExport;
+use App\Exports\LayerImportTemplateExport;
+use App\Exports\LayersExport;
+use App\Http\Requests\Layer\ImportLayerRequest;
+use App\Http\Requests\Layer\StoreLayerRequest;
+use App\Http\Requests\Layer\StoreStandaloneLayerRequest;
+use App\Http\Requests\Layer\UpdateLayerRequest;
 use App\Models\CltLayer;
 use App\Models\CltLayup;
 use App\Models\Supplier;
@@ -40,14 +45,9 @@ class CltLayerController extends Controller
     /**
      * Store a newly created resource in storage.
      */
-    public function store(Request $request, Supplier $supplier, CltLayup $layup)
+    public function store(StoreLayerRequest $request, Supplier $supplier, CltLayup $layup)
     {
-        $validated = $request->validate([
-            'layer_order' => 'required|integer|min:1',
-            'thickness' => 'required|numeric|min:0',
-            'width' => 'required|numeric|min:0',
-            'angle' => 'required|numeric|min:0|max:360',
-        ]);
+        $validated = $request->validated();
 
         try {
             $layer = $layup->layers()->create($validated);
@@ -67,15 +67,9 @@ class CltLayerController extends Controller
         return view('layers.create', compact('suppliers', 'layups'));
     }
 
-    public function storeStandalone(Request $request)
+    public function storeStandalone(StoreStandaloneLayerRequest $request)
     {
-        $validated = $request->validate([
-            'layup_id' => 'required|exists:clt_layups,id',
-            'layer_order' => 'required|integer|min:1',
-            'thickness' => 'required|numeric|min:0',
-            'width' => 'required|numeric|min:0',
-            'angle' => 'required|numeric|min:0|max:360',
-        ]);
+        $validated = $request->validated();
 
         try {
             $layer = CltLayer::create($validated);
@@ -103,14 +97,9 @@ class CltLayerController extends Controller
     /**
      * Update the specified resource in storage.
      */
-    public function update(Request $request, Supplier $supplier, CltLayup $layup, CltLayer $layer)
+    public function update(UpdateLayerRequest $request, Supplier $supplier, CltLayup $layup, CltLayer $layer)
     {
-        $validated = $request->validate([
-            'layer_order' => 'required|integer|min:1',
-            'thickness' => 'required|numeric|min:0',
-            'width' => 'required|numeric|min:0',
-            'angle' => 'required|numeric|min:0|max:360',
-        ]);
+        $validated = $request->validated();
 
         try {
             $layer->update($validated);
@@ -263,42 +252,202 @@ class CltLayerController extends Controller
         return response()->stream($callback, 200, $headers);
     }
 
-    public function import(Request $request)
+    public function import(ImportLayerRequest $request)
     {
-        $request->validate([
-            'file'              => 'required|file|mimes:json,csv,xlsx,xls|max:10240',
-            'layup_id'          => 'required|exists:clt_layups,id',
-            'conflict_strategy' => 'required|in:overwrite,skip',
-        ]);
-
-        $layup = CltLayup::findOrFail($request->layup_id);
-
         try {
-            $layers = $this->parseLayerFile($request->file('file'));
+            $raw    = $this->parseLayerFileRaw($request->file('file'));
+            $layers = $this->extractLayerRows($raw);
 
             if (empty($layers)) {
                 return redirect()->back()->with('error', 'The file contains no layer data.');
             }
 
-            $orders     = array_column($layers, 'layer_order');
-            $duplicates = array_keys(array_filter(array_count_values($orders), fn ($c) => $c > 1));
-            if (! empty($duplicates)) {
-                return redirect()->back()->with('error', 'File contains duplicate layer orders: ' . implode(', ', $duplicates) . '. Please fix the file before importing.');
+            $ext  = strtolower($request->file('file')->getClientOriginalExtension());
+            $meta = $this->extractLayerFileMeta($raw);
+
+            if (in_array($ext, ['xlsx', 'xls']) && $request->filled('layup_id') && ($meta['layup_name'] || $meta['supplier_name'])) {
+                $selectedLayup = CltLayup::with('supplier')->findOrFail($request->layup_id);
+                $fileInfo      = array_filter([$meta['layup_name'], $meta['supplier_name']]);
+
+                $isSame = $meta['layup_name'] === $selectedLayup->name
+                    && (! $meta['supplier_name'] || $meta['supplier_name'] === $selectedLayup->supplier?->name);
+
+                if (! $isSame) {
+                    session(['pending_xlsx_layer_import' => [
+                        'layers'            => $layers,
+                        'layup_id'          => $request->layup_id,
+                        'conflict_strategy' => $request->conflict_strategy,
+                        'file_info'         => implode(' / ', $fileInfo),
+                    ]]);
+
+                    return redirect()->route('layers.index')
+                        ->with('show_xlsx_layup_override', true)
+                        ->with('xlsx_file_layup_info', implode(' / ', $fileInfo))
+                        ->with('xlsx_selected_layup', $selectedLayup->name . ' (' . $selectedLayup->supplier?->name . ')');
+                }
             }
 
+            $layup = $this->resolveTargetLayup($request, $meta);
+
+            return $this->runLayerImport($layup, $layers, $request->conflict_strategy, $request->file('file')->getClientOriginalName());
+
+        } catch (\Exception $e) {
+            return redirect()->back()->with('error', 'Import failed: ' . $e->getMessage());
+        }
+    }
+
+    public function importConfirmLayup(Request $request)
+    {
+        $pending = session('pending_xlsx_layer_import');
+        session()->forget('pending_xlsx_layer_import');
+
+        if ($request->action === 'cancel') {
+            return redirect()->route('layers.index')->with('info', 'Import cancelled.');
+        }
+
+        if (! $pending) {
+            return redirect()->route('layers.index')->with('error', 'Import session expired. Please try again.');
+        }
+
+        try {
+            $layup = CltLayup::findOrFail($pending['layup_id']);
+            return $this->runLayerImport($layup, $pending['layers'], $pending['conflict_strategy']);
+        } catch (\Exception $e) {
+            return redirect()->route('layers.index')->with('error', 'Import failed: ' . $e->getMessage());
+        }
+    }
+
+    private function resolveTargetLayup(ImportLayerRequest $request, array $meta): CltLayup
+    {
+        if ($request->filled('layup_id')) {
+            return CltLayup::findOrFail($request->layup_id);
+        }
+
+        if ($meta['layup_name']) {
+            $query = CltLayup::where('name', $meta['layup_name']);
+            if ($meta['supplier_name']) {
+                $query->whereHas('supplier', fn ($q) => $q->where('name', $meta['supplier_name']));
+            }
+            $layup = $query->first();
+            if ($layup) return $layup;
+            throw new \InvalidArgumentException("Layup \"{$meta['layup_name']}\" not found" . ($meta['supplier_name'] ? " under supplier \"{$meta['supplier_name']}\"" : '') . '. Please select it manually.');
+        }
+
+        throw new \InvalidArgumentException('No layup selected and the file has no layup_name. Please select a target layup.');
+    }
+
+    private function runLayerImport(CltLayup $layup, array $layers, string $strategy, string $fileName = 'uploaded file'): \Illuminate\Http\RedirectResponse
+    {
+        $orders     = array_column($layers, 'layer_order');
+        $duplicates = array_keys(array_filter(array_count_values($orders), fn ($c) => $c > 1));
+        if (! empty($duplicates)) {
+            return redirect()->back()->with('error', 'File contains duplicate layer orders: ' . implode(', ', $duplicates) . '. Please fix the file before importing.');
+        }
+
+        $layup->loadMissing('supplier');
+        $existingLayers = $layup->layers()->get()->keyBy('layer_order');
+
+        if ($strategy === 'resolve') {
+            $conflicts = [];
+            foreach ($layers as $layerData) {
+                $existing = $existingLayers->get($layerData['layer_order']);
+                if ($existing && (
+                    (float) $existing->thickness !== (float) $layerData['thickness'] ||
+                    (float) $existing->width     !== (float) $layerData['width']     ||
+                    (float) $existing->angle     !== (float) $layerData['angle']
+                )) {
+                    $conflicts[] = [
+                        'type'        => 'layer_order',
+                        'supplier'    => $layup->supplier->name,
+                        'layup'       => $layup->name,
+                        'layer_order' => $layerData['layer_order'],
+                        'existing'    => ['thickness' => $existing->thickness, 'width' => $existing->width, 'angle' => $existing->angle],
+                        'incoming'    => ['thickness' => $layerData['thickness'], 'width' => $layerData['width'], 'angle' => $layerData['angle']],
+                    ];
+                }
+            }
+
+            if (! empty($conflicts)) {
+                session([
+                    'layer_resolve_data' => ['layup_id' => $layup->id, 'layers' => $layers],
+                    'import_conflicts'   => $conflicts,
+                    'import_file_name'   => $fileName,
+                ]);
+
+                return redirect()->route('layers.index')->with('show_conflict_resolver', true);
+            }
+
+            $strategy = 'skip';
+        }
+
+        $result = ['created' => 0, 'updated' => 0, 'skipped' => 0];
+
+        foreach ($layers as $layerData) {
+            $existing = $existingLayers->get($layerData['layer_order']);
+            if ($existing) {
+                if ($strategy === 'overwrite') {
+                    $existing->update(['thickness' => $layerData['thickness'], 'width' => $layerData['width'], 'angle' => $layerData['angle']]);
+                    $result['updated']++;
+                } else {
+                    $result['skipped']++;
+                }
+            } else {
+                $layup->layers()->create($layerData);
+                $result['created']++;
+            }
+        }
+
+        if ($result['created'] === 0 && $result['updated'] === 0 && $result['skipped'] === 0) {
+            return redirect()->route('layers.index')->with('info', 'Nothing to import — file is empty or all layers already exist.');
+        }
+
+        $parts = [];
+        if ($result['created'] > 0) $parts[] = "{$result['created']} added";
+        if ($result['updated'] > 0) $parts[] = "{$result['updated']} updated";
+        if ($result['skipped'] > 0) $parts[] = "{$result['skipped']} skipped (conflict)";
+
+        return redirect()->route('layers.index')->with('success', 'Import complete. ' . implode(', ', $parts) . '.');
+    }
+
+    public function importResolve(\Illuminate\Http\Request $request)
+    {
+        if ($request->action === 'cancel') {
+            session()->forget(['layer_resolve_data', 'import_conflicts', 'import_file_name']);
+            return redirect()->route('layers.index')->with('info', 'Import cancelled.');
+        }
+
+        $request->validate([
+            'resolutions'            => 'required|array|min:1',
+            'resolutions.*.supplier' => 'required|string',
+            'resolutions.*.layup'    => 'required|string',
+            'resolutions.*.decision' => 'required|in:keep,accept',
+        ]);
+
+        $pending = session('layer_resolve_data');
+        session()->forget(['layer_resolve_data', 'import_conflicts', 'import_file_name']);
+
+        if (! $pending) {
+            return redirect()->route('layers.index')->with('error', 'Import session expired. Please upload the file again.');
+        }
+
+        try {
+            $layup          = CltLayup::findOrFail($pending['layup_id']);
+            $layers         = $pending['layers'];
             $existingLayers = $layup->layers()->get()->keyBy('layer_order');
-            $result         = ['created' => 0, 'updated' => 0, 'skipped' => 0];
+
+            $decision = $request->resolutions[0]['decision'] ?? 'keep';
+
+            $result = ['created' => 0, 'updated' => 0, 'skipped' => 0];
 
             foreach ($layers as $layerData) {
                 $existing = $existingLayers->get($layerData['layer_order']);
-
                 if ($existing) {
-                    if ($request->conflict_strategy === 'overwrite') {
-                        $existing->update([
-                            'thickness' => $layerData['thickness'],
-                            'width'     => $layerData['width'],
-                            'angle'     => $layerData['angle'],
-                        ]);
+                    $isConflict = (float) $existing->thickness !== (float) $layerData['thickness']
+                        || (float) $existing->width     !== (float) $layerData['width']
+                        || (float) $existing->angle     !== (float) $layerData['angle'];
+
+                    if ($isConflict && $decision === 'accept') {
+                        $existing->update(['thickness' => $layerData['thickness'], 'width' => $layerData['width'], 'angle' => $layerData['angle']]);
                         $result['updated']++;
                     } else {
                         $result['skipped']++;
@@ -309,19 +458,18 @@ class CltLayerController extends Controller
                 }
             }
 
-            if ($result['created'] === 0 && $result['updated'] === 0 && $result['skipped'] === 0) {
-                return redirect()->route('layers.index')->with('info', 'Nothing to import — file is empty or all layers already exist.');
-            }
-
             $parts = [];
             if ($result['created'] > 0) $parts[] = "{$result['created']} added";
-            if ($result['updated'] > 0) $parts[] = "{$result['updated']} updated";
-            if ($result['skipped'] > 0) $parts[] = "{$result['skipped']} skipped (conflict)";
+            if ($result['updated'] > 0) $parts[] = "{$result['updated']} updated (incoming accepted)";
+            if ($result['skipped'] > 0) $parts[] = "{$result['skipped']} skipped";
+
+            if (empty($parts)) {
+                return redirect()->route('layers.index')->with('info', 'Import skipped. All resolved data matches existing records.');
+            }
 
             return redirect()->route('layers.index')->with('success', 'Import complete. ' . implode(', ', $parts) . '.');
-
         } catch (\Exception $e) {
-            return redirect()->back()->with('error', 'Import failed: ' . $e->getMessage());
+            return redirect()->route('layers.index')->with('error', 'Import failed: ' . $e->getMessage());
         }
     }
 
@@ -336,6 +484,7 @@ class CltLayerController extends Controller
                 fputcsv($handle, [3, 40, 1000, 0]);
                 fclose($handle);
             }, 200, ['Content-Type' => 'text/csv', 'Content-Disposition' => 'attachment; filename="layer-import-template.csv"']),
+            'xlsx' => Excel::download(new LayerImportTemplateExport, 'layer-import-template.xlsx'),
             default => response()->json([
                 ['layer_order' => 1, 'thickness' => 40, 'width' => 1200, 'angle' => 0],
                 ['layer_order' => 2, 'thickness' => 35, 'width' => 1200, 'angle' => 90],
@@ -344,7 +493,8 @@ class CltLayerController extends Controller
         };
     }
 
-    private function parseLayerFile(\Illuminate\Http\UploadedFile $file): array
+    /** Returns raw rows (all columns) from the file. */
+    private function parseLayerFileRaw(\Illuminate\Http\UploadedFile $file): array
     {
         $ext = strtolower($file->getClientOriginalExtension());
 
@@ -353,13 +503,7 @@ class CltLayerController extends Controller
             if (json_last_error() !== JSON_ERROR_NONE) {
                 throw new \InvalidArgumentException('Invalid JSON file.');
             }
-            $data = array_is_list($data) ? $data : [$data];
-            return array_map(fn ($row) => [
-                'layer_order' => (int)   ($row['layer_order'] ?? 0),
-                'thickness'   => (float) ($row['thickness']   ?? 0),
-                'width'       => (float) ($row['width']       ?? 0),
-                'angle'       => (float) ($row['angle']       ?? 0),
-            ], $data);
+            return array_is_list($data) ? $data : [$data];
         }
 
         if ($ext === 'csv') {
@@ -368,13 +512,7 @@ class CltLayerController extends Controller
             $rows    = [];
             while (($row = fgetcsv($handle)) !== false) {
                 $r = array_combine($headers, $row);
-                if (! array_filter($r)) continue;
-                $rows[] = [
-                    'layer_order' => (int)   ($r['layer_order']        ?? 0),
-                    'thickness'   => (float) ($r['thickness (mm)']     ?? $r['thickness'] ?? 0),
-                    'width'       => (float) ($r['width (mm)']         ?? $r['width']     ?? 0),
-                    'angle'       => (float) ($r['angle (°)']          ?? $r['angle']     ?? 0),
-                ];
+                if (array_filter($r)) $rows[] = $r;
             }
             fclose($handle);
             return $rows;
@@ -385,18 +523,32 @@ class CltLayerController extends Controller
             $headers = array_map(fn ($h) => strtolower(trim((string) $h)), $rows[0]);
             $result  = [];
             foreach (array_slice($rows, 1) as $row) {
-                if (! array_filter($row)) continue;
-                $r        = array_combine($headers, $row);
-                $result[] = [
-                    'layer_order' => (int)   ($r['layer_order']    ?? 0),
-                    'thickness'   => (float) ($r['thickness (mm)'] ?? $r['thickness'] ?? 0),
-                    'width'       => (float) ($r['width (mm)']     ?? $r['width']     ?? 0),
-                    'angle'       => (float) ($r['angle (°)']      ?? $r['angle']     ?? 0),
-                ];
+                if (array_filter($row)) $result[] = array_combine($headers, $row);
             }
             return $result;
         }
 
         throw new \InvalidArgumentException('Unsupported file format.');
+    }
+
+    /** Extract only the layer fields needed for import. */
+    private function extractLayerRows(array $raw): array
+    {
+        return array_map(fn ($r) => [
+            'layer_order' => (int)   ($r['layer_order']        ?? 0),
+            'thickness'   => (float) ($r['thickness (mm)']     ?? $r['thickness'] ?? 0),
+            'width'       => (float) ($r['width (mm)']         ?? $r['width']     ?? 0),
+            'angle'       => (float) ($r['angle (°)']          ?? $r['angle']     ?? 0),
+        ], $raw);
+    }
+
+    /** Extract layup/supplier metadata from the first row (if present). */
+    private function extractLayerFileMeta(array $raw): array
+    {
+        $first = $raw[0] ?? [];
+        return [
+            'layup_name'    => trim($first['layup_name']    ?? ''),
+            'supplier_name' => trim($first['supplier_name'] ?? ''),
+        ];
     }
 }

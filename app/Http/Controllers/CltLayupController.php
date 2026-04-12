@@ -2,21 +2,29 @@
 
 namespace App\Http\Controllers;
 
-use App\Exports\ImportTemplateExport;
+use App\Contracts\CltImportContract;
+use App\Exports\LayupImportTemplateExport;
 use App\Exports\LayupFlatExport;
 use App\Exports\LayupFullExport;
 use App\Exports\LayupsExport;
 use App\Exports\LayupsFullExport;
 use App\Http\Controllers\Concerns\BuildsImportMessage;
+use App\Http\Requests\ImportExecuteRequest;
+use App\Http\Requests\Layup\ImportLayupRequest;
+use App\Http\Requests\Layup\StoreLayupRequest;
+use App\Http\Requests\Layup\StoreStandaloneLayupRequest;
+use App\Http\Requests\Layup\UpdateLayupRequest;
+use App\Http\Requests\ResolveImportRequest;
 use App\Models\CltLayup;
 use App\Models\Supplier;
-use App\Services\CltImportService;
 use Illuminate\Http\Request;
 use Maatwebsite\Excel\Facades\Excel;
 
 class CltLayupController extends Controller
 {
     use BuildsImportMessage;
+
+    public function __construct(private CltImportContract $importService) {}
 
     /**
      * Display a listing of the resource.
@@ -65,13 +73,9 @@ class CltLayupController extends Controller
     /**
      * Store a newly created resource in storage.
      */
-    public function store(Request $request, Supplier $supplier)
+    public function store(StoreLayupRequest $request, Supplier $supplier)
     {
-        $validated = $request->validate([
-            'name' => 'required|string|max:255',
-            'species' => 'nullable|string|max:255',
-            'status' => 'required|in:active,draft,archived',
-        ]);
+        $validated = $request->validated();
 
         try {
             $layup = $supplier->layups()->create($validated);
@@ -83,14 +87,9 @@ class CltLayupController extends Controller
             ->with('success', "Layup \"{$layup->name}\" has been created.");
     }
 
-    public function storeStandalone(Request $request)
+    public function storeStandalone(StoreStandaloneLayupRequest $request)
     {
-        $validated = $request->validate([
-            'supplier_id' => 'required|exists:suppliers,id',
-            'name' => 'required|string|max:255',
-            'species' => 'nullable|string|max:255',
-            'status' => 'required|in:active,draft,archived',
-        ]);
+        $validated = $request->validated();
 
         try {
             $layup = CltLayup::create($validated);
@@ -123,13 +122,9 @@ class CltLayupController extends Controller
     /**
      * Update the specified resource in storage.
      */
-    public function update(Request $request, Supplier $supplier, CltLayup $layup)
+    public function update(UpdateLayupRequest $request, Supplier $supplier, CltLayup $layup)
     {
-        $validated = $request->validate([
-            'name' => 'required|string|max:255',
-            'species' => 'nullable|string|max:255',
-            'status' => 'required|in:active,draft,archived',
-        ]);
+        $validated = $request->validated();
 
         try {
             $layup->update($validated);
@@ -303,29 +298,63 @@ class CltLayupController extends Controller
         return response()->stream($callback, 200, $headers);
     }
 
-    public function import(Request $request)
+    public function import(ImportLayupRequest $request)
     {
-        $request->validate([
-            'file'              => 'required|file|mimes:json,csv,xlsx,xls|max:10240',
-            'supplier_id'       => 'required|exists:suppliers,id',
-            'conflict_strategy' => 'required|in:duplicate,overwrite,resolve',
-        ]);
-
-        $supplier = Supplier::findOrFail($request->supplier_id);
-        $service  = new CltImportService();
-
         try {
-            $rawParsed = $service->parse($request->file('file'));
+            $rawParsed = $this->importService->parse($request->file('file'));
 
             if (empty($rawParsed)) {
                 return redirect()->back()->with('error', 'The file contains no data. Please check the file format and content.');
             }
 
-            $layups = collect($rawParsed)->flatMap(fn ($s) => $s['layups'] ?? [])->values()->all();
+            $ext = strtolower($request->file('file')->getClientOriginalExtension());
+            if (in_array($ext, ['xlsx', 'xls']) && $request->filled('supplier_id')) {
+                $selectedSupplier   = Supplier::findOrFail($request->supplier_id);
+                $fileSupplierNames  = collect($rawParsed)->pluck('supplier_name')->filter()->unique()->values();
+                $hasConflict        = $fileSupplierNames->isNotEmpty()
+                    && ! ($fileSupplierNames->count() === 1 && $fileSupplierNames->first() === $selectedSupplier->name);
 
-            if (empty($layups)) {
-                return redirect()->back()->with('error', 'The file contains no layup data.');
+                if ($hasConflict) {
+                    session(['pending_xlsx_import' => [
+                        'raw_parsed'        => $rawParsed,
+                        'supplier_id'       => $request->supplier_id,
+                        'conflict_strategy' => $request->conflict_strategy,
+                        'dry_run'           => $request->boolean('dry_run'),
+                    ]]);
+
+                    return redirect()->route('layups.index')
+                        ->with('show_xlsx_supplier_override', true)
+                        ->with('xlsx_file_suppliers', $fileSupplierNames->implode(', '))
+                        ->with('xlsx_selected_supplier', $selectedSupplier->name);
+                }
             }
+
+            $data = $this->resolveImportData($request, $rawParsed);
+
+            return $this->runImportFlow($data, $request->conflict_strategy, $request->boolean('dry_run'), $request->file('file')->getClientOriginalName());
+
+        } catch (\Exception $e) {
+            return redirect()->back()->with('error', 'Import failed: ' . $e->getMessage());
+        }
+    }
+
+    public function importConfirmSupplier(Request $request)
+    {
+        $pending = session('pending_xlsx_import');
+        session()->forget('pending_xlsx_import');
+
+        if ($request->action === 'cancel') {
+            return redirect()->route('layups.index')->with('info', 'Import cancelled.');
+        }
+
+        if (! $pending) {
+            return redirect()->route('layups.index')->with('error', 'Import session expired. Please try again.');
+        }
+
+        try {
+            $supplier  = Supplier::findOrFail($pending['supplier_id']);
+            $rawParsed = $pending['raw_parsed'];
+            $layups    = collect($rawParsed)->flatMap(fn ($s) => $s['layups'] ?? [])->values()->all();
 
             $data = [[
                 'supplier_name' => $supplier->name,
@@ -335,66 +364,15 @@ class CltLayupController extends Controller
                 'layups'        => $layups,
             ]];
 
-            $conflicts         = $service->analyze($data);
-            $layerConflicts    = collect($conflicts)->where('type', 'layer_order')->values();
-            $alreadyDuplicated = in_array($request->conflict_strategy, ['overwrite', 'resolve'])
-                ? collect()
-                : collect($conflicts)->where('type', 'layup_already_duplicated')->values();
-            $duplicateInFile   = collect($conflicts)->where('type', 'duplicate_layer_order_in_file')->values();
-
-            if ($duplicateInFile->isNotEmpty()) {
-                session(['import_conflicts' => $conflicts]);
-                return redirect()->route('layups.index')
-                    ->with('show_layer_conflict_modal', true)
-                    ->with('layer_conflict_count', 0)
-                    ->with('already_duplicated_count', 0)
-                    ->with('duplicate_in_file_count', $duplicateInFile->count())
-                    ->with('no_layup_count', 0);
-            }
-
-            $hasDbConflict = $layerConflicts->isNotEmpty() || $alreadyDuplicated->isNotEmpty();
-
-            if ($hasDbConflict && $request->conflict_strategy !== 'overwrite') {
-                session([
-                    'import_data'      => $data,
-                    'import_strategy'  => $request->conflict_strategy,
-                    'import_conflicts' => $conflicts,
-                    'import_file_name' => $request->file('file')->getClientOriginalName(),
-                ]);
-
-                if ($request->conflict_strategy === 'resolve') {
-                    return redirect()->route('layups.index')
-                        ->with('show_conflict_resolver', true)
-                        ->with('layer_conflict_count', $layerConflicts->count())
-                        ->with('no_layup_count', 0);
-                }
-
-                return redirect()->route('layups.index')
-                    ->with('show_layer_conflict_modal', true)
-                    ->with('layer_conflict_count', $layerConflicts->count())
-                    ->with('already_duplicated_count', $alreadyDuplicated->count())
-                    ->with('duplicate_in_file_count', 0)
-                    ->with('no_layup_count', 0);
-            }
-
-            $effectiveStrategy = $request->conflict_strategy === 'resolve' ? 'duplicate' : $request->conflict_strategy;
-            $result = $service->execute($data, $effectiveStrategy);
-
-            if ($result['created'] === 0 && $result['duplicated'] === 0 && $result['updated'] === 0 && $result['rejected'] === 0) {
-                return redirect()->route('layups.index')
-                    ->with('info', 'Import skipped. All data in the file is perfectly identical to existing records.');
-            }
-
-            return redirect()->route('layups.index')->with('success', $this->buildImportMessage($result));
+            return $this->runImportFlow($data, $pending['conflict_strategy'], $pending['dry_run']);
 
         } catch (\Exception $e) {
-            return redirect()->back()->with('error', 'Import failed: ' . $e->getMessage());
+            return redirect()->route('layups.index')->with('error', 'Import failed: ' . $e->getMessage());
         }
     }
 
-    public function importExecute(Request $request)
+    public function importExecute(ImportExecuteRequest $request)
     {
-        $request->validate(['action' => 'required|in:proceed,cancel']);
 
         if ($request->action === 'cancel') {
             session()->forget(['import_data', 'import_strategy', 'import_conflicts', 'import_file_name']);
@@ -410,8 +388,7 @@ class CltLayupController extends Controller
         }
 
         $effectiveStrategy = $strategy === 'resolve' ? 'duplicate' : $strategy;
-        $service = new CltImportService();
-        $result  = $service->execute($data, $effectiveStrategy);
+        $result = $this->importService->execute($data, $effectiveStrategy);
 
         if ($result['created'] === 0 && $result['duplicated'] === 0 && $result['updated'] === 0 && $result['rejected'] === 0) {
             return redirect()->route('layups.index')
@@ -421,15 +398,8 @@ class CltLayupController extends Controller
         return redirect()->route('layups.index')->with('success', $this->buildImportMessage($result));
     }
 
-    public function importResolve(Request $request)
+    public function importResolve(ResolveImportRequest $request)
     {
-        $request->validate([
-            'resolutions'            => 'required|array|min:1',
-            'resolutions.*.supplier' => 'required|string',
-            'resolutions.*.layup'    => 'required|string',
-            'resolutions.*.decision' => 'required|in:keep,accept',
-        ]);
-
         $data = session('import_data');
 
         if (! $data) {
@@ -443,8 +413,7 @@ class CltLayupController extends Controller
 
         session()->forget(['import_data', 'import_strategy', 'import_conflicts', 'import_file_name']);
 
-        $service = new CltImportService();
-        $result  = $service->executeWithResolutions($data, $decisionMap);
+        $result = $this->importService->executeWithResolutions($data, $decisionMap);
 
         if ($result['created'] === 0 && $result['updated'] === 0 && $result['skipped'] === 0) {
             return redirect()->route('layups.index')
@@ -461,11 +430,133 @@ class CltLayupController extends Controller
             ->with('success', 'Import complete. ' . implode(', ', $parts) . '.');
     }
 
+    private function resolveImportData(ImportLayupRequest $request, array $rawParsed): array
+    {
+        $firstItem = $rawParsed[0] ?? [];
+
+        if ($request->filled('supplier_id')) {
+            $supplier = Supplier::findOrFail($request->supplier_id);
+
+            if (isset($firstItem['layup_name']) && ! isset($firstItem['layups'])) {
+                $layups = collect($rawParsed)->map(fn ($item) => [
+                    'layup_name' => $item['layup_name'] ?? '',
+                    'species'    => $item['species'] ?? null,
+                    'status'     => $item['status'] ?? 'draft',
+                    'layers'     => $item['layers'] ?? [],
+                ])->values()->all();
+            } else {
+                $layups = collect($rawParsed)->flatMap(fn ($s) => $s['layups'] ?? [])->values()->all();
+            }
+
+            if (empty($layups)) {
+                throw new \InvalidArgumentException('The file contains no layup data.');
+            }
+
+            return [[
+                'supplier_name' => $supplier->name,
+                'contact'       => $supplier->contact,
+                'address'       => $supplier->address,
+                'certification' => $supplier->certification,
+                'layups'        => $layups,
+            ]];
+        }
+
+        if (empty($firstItem['supplier_name'])) {
+            throw new \InvalidArgumentException('No supplier selected and the file has no supplier_name. Please select a supplier or use a file that includes supplier_name.');
+        }
+
+        if (isset($firstItem['layup_name']) && ! isset($firstItem['layups'])) {
+            $grouped = [];
+            foreach ($rawParsed as $item) {
+                $supplierName = trim($item['supplier_name'] ?? '');
+                if (! $supplierName) continue;
+
+                $grouped[$supplierName] ??= ['supplier_name' => $supplierName, 'layups' => []];
+                $grouped[$supplierName]['layups'][] = [
+                    'layup_name' => $item['layup_name'] ?? '',
+                    'species'    => $item['species'] ?? null,
+                    'status'     => $item['status'] ?? 'active',
+                    'layers'     => $item['layers'] ?? [],
+                ];
+            }
+
+            if (empty($grouped)) {
+                throw new \InvalidArgumentException('File has no valid layup data with supplier info.');
+            }
+
+            return array_values($grouped);
+        }
+
+        return $rawParsed;
+    }
+
+    private function runImportFlow(array $data, string $strategy, bool $dryRun, ?string $fileName = null)
+    {
+        if ($dryRun) {
+            $effectiveStrategy = $strategy === 'resolve' ? 'duplicate' : $strategy;
+            $preview           = $this->importService->dryRun($data, $effectiveStrategy);
+
+            return redirect()->route('layups.index')->with('dry_run_result', $preview);
+        }
+
+        $conflicts         = $this->importService->analyze($data);
+        $layerConflicts    = collect($conflicts)->where('type', 'layer_order')->values();
+        $alreadyDuplicated = in_array($strategy, ['overwrite', 'resolve'])
+            ? collect()
+            : collect($conflicts)->where('type', 'layup_already_duplicated')->values();
+        $duplicateInFile   = collect($conflicts)->where('type', 'duplicate_layer_order_in_file')->values();
+
+        if ($duplicateInFile->isNotEmpty()) {
+            session(['import_conflicts' => $conflicts]);
+            return redirect()->route('layups.index')
+                ->with('show_layer_conflict_modal', true)
+                ->with('layer_conflict_count', 0)
+                ->with('already_duplicated_count', 0)
+                ->with('duplicate_in_file_count', $duplicateInFile->count())
+                ->with('no_layup_count', 0);
+        }
+
+        $hasDbConflict = $layerConflicts->isNotEmpty() || $alreadyDuplicated->isNotEmpty();
+
+        if ($hasDbConflict && $strategy !== 'overwrite') {
+            session([
+                'import_data'      => $data,
+                'import_strategy'  => $strategy,
+                'import_conflicts' => $conflicts,
+                'import_file_name' => $fileName,
+            ]);
+
+            if ($strategy === 'resolve') {
+                return redirect()->route('layups.index')
+                    ->with('show_conflict_resolver', true)
+                    ->with('layer_conflict_count', $layerConflicts->count())
+                    ->with('no_layup_count', 0);
+            }
+
+            return redirect()->route('layups.index')
+                ->with('show_layer_conflict_modal', true)
+                ->with('layer_conflict_count', $layerConflicts->count())
+                ->with('already_duplicated_count', $alreadyDuplicated->count())
+                ->with('duplicate_in_file_count', 0)
+                ->with('no_layup_count', 0);
+        }
+
+        $effectiveStrategy = $strategy === 'resolve' ? 'duplicate' : $strategy;
+        $result            = $this->importService->execute($data, $effectiveStrategy);
+
+        if ($result['created'] === 0 && $result['duplicated'] === 0 && $result['updated'] === 0 && $result['rejected'] === 0) {
+            return redirect()->route('layups.index')
+                ->with('info', 'Import skipped. All data in the file is perfectly identical to existing records.');
+        }
+
+        return redirect()->route('layups.index')->with('success', $this->buildImportMessage($result));
+    }
+
     public function importTemplate(string $format)
     {
         return match ($format) {
             'csv'  => $this->templateCsv(),
-            'xlsx' => Excel::download(new ImportTemplateExport, 'layup-import-template.xlsx'),
+            'xlsx' => Excel::download(new LayupImportTemplateExport, 'layup-import-template.xlsx'),
             default => response()->json([
                 [
                     'layup_name' => 'Layup A', 'species' => 'Pine', 'status' => 'active',
@@ -483,10 +574,10 @@ class CltLayupController extends Controller
         $headers = ['Content-Type' => 'text/csv', 'Content-Disposition' => 'attachment; filename="layup-import-template.csv"'];
         return response()->stream(function () {
             $handle = fopen('php://output', 'w');
-            fputcsv($handle, ['layup_name', 'species', 'status', 'layer_order', 'thickness', 'width', 'angle']);
-            fputcsv($handle, ['Layup A', 'Pine', 'active', 1, 40, 1200, 0]);
-            fputcsv($handle, ['Layup A', 'Pine', 'active', 2, 35, 1200, 90]);
-            fputcsv($handle, ['Layup B', 'Oak',  'draft',  1, 50, 1000, 0]);
+            fputcsv($handle, ['supplier_name', 'layup_name', 'species', 'status', 'layer_order', 'thickness', 'width', 'angle']);
+            fputcsv($handle, ['any', 'Layup A', 'Pine', 'active', 1, 40, 1200, 0]);
+            fputcsv($handle, ['any', 'Layup A', 'Pine', 'active', 2, 35, 1200, 90]);
+            fputcsv($handle, ['any', 'Layup B', 'Oak',  'draft',  1, 50, 1000, 0]);
             fclose($handle);
         }, 200, $headers);
     }

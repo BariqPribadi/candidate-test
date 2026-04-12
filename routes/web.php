@@ -31,6 +31,7 @@ Route::middleware('auth')->group(function () {
     Route::post('/layups/import', [CltLayupController::class, 'import'])->name('layups.import');
     Route::post('/layups/import/execute', [CltLayupController::class, 'importExecute'])->name('layups.import.execute');
     Route::post('/layups/import/resolve', [CltLayupController::class, 'importResolve'])->name('layups.import.resolve');
+    Route::post('/layups/import/confirm-supplier', [CltLayupController::class, 'importConfirmSupplier'])->name('layups.import.confirm-supplier');
     Route::get('/layups/import/template/{format}', [CltLayupController::class, 'importTemplate'])->name('layups.import.template');
     Route::get('/layups/{layup}/export', [CltLayupController::class, 'exportSingle'])->name('layups.export.single');
     Route::get('/layups/create', [CltLayupController::class, 'createStandalone'])->name('layups.create');
@@ -40,6 +41,8 @@ Route::middleware('auth')->group(function () {
     Route::get('/layers/export', [CltLayerController::class, 'export'])->name('layers.export');
     Route::post('/layers/import', [CltLayerController::class, 'import'])->name('layers.import');
     Route::get('/layers/import/template/{format}', [CltLayerController::class, 'importTemplate'])->name('layers.import.template');
+    Route::post('/layers/import/confirm-layup', [CltLayerController::class, 'importConfirmLayup'])->name('layers.import.confirm-layup');
+    Route::post('/layers/import/resolve', [CltLayerController::class, 'importResolve'])->name('layers.import.resolve');
     Route::get('/layers/{layer}/export', [CltLayerController::class, 'exportSingle'])->name('layers.export.single');
     Route::get('/layers/create', [CltLayerController::class, 'createStandalone'])->name('layers.create');
     Route::post('/layers', [CltLayerController::class, 'storeStandalone'])->name('layers.store');

@@ -102,11 +102,6 @@
             <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-6 py-4 border-b border-gray-100">
                 <h2 class="text-base font-semibold text-gray-900">Associated Layups</h2>
                 <div class="flex flex-wrap items-center gap-2">
-                    <button type="button"
-                        class="flex items-center gap-2 text-sm font-medium text-gray-600 border border-gray-200 bg-white hover:bg-gray-50 px-3 py-2 rounded-lg transition-colors">
-                        <x-heroicon-o-arrow-up-tray class="w-4 h-4" />
-                        Import
-                    </button>
                     <div class="relative" x-data="{ open: false }">
                         <button type="button" @click="open = !open" @click.outside="open = false"
                             class="flex items-center gap-2 text-sm font-medium text-gray-600 border border-gray-200 bg-white hover:bg-gray-50 px-3 py-2 rounded-lg transition-colors">

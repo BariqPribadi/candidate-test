@@ -75,7 +75,6 @@
         },
         choose(index, decision) {
             this.resolutions[index] = decision;
-            // auto-advance ke conflict berikutnya yang belum dipilih
             const next = this.resolutions.findIndex((r, i) => i > index && r === null);
             if (next !== -1) {
                 const self = this;
@@ -85,8 +84,7 @@
     }" x-show="open" x-transition:enter="transition ease-out duration-200"
         x-transition:enter-start="opacity-0" x-transition:enter-end="opacity-100"
         x-transition:leave="transition ease-in duration-150" x-transition:leave-start="opacity-100"
-        x-transition:leave-end="opacity-0" class="fixed inset-0 z-[60] flex items-center justify-center p-4"
-        style="display: none;">
+        x-transition:leave-end="opacity-0" class="fixed inset-0 z-[60] flex items-center justify-center p-4">
         <div class="absolute inset-0 bg-black/50 backdrop-blur-sm"></div>
 
         <div x-show="open" x-transition:enter="transition ease-out duration-200"
@@ -355,7 +353,7 @@
             </div>
 
             <div class="flex items-center justify-between px-5 py-3.5 border-t border-gray-100 bg-gray-50/50 shrink-0">
-                <form action="{{ route('suppliers.import.execute') }}" method="POST">
+                <form action="{{ route($cancelRoute ?? 'suppliers.import.execute') }}" method="POST">
                     @csrf
                     <input type="hidden" name="action" value="cancel">
                     <button type="submit"
