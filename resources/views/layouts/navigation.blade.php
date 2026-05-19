@@ -12,21 +12,14 @@
                     </div>
                 </a>
                 <div class="flex items-center">
-                    <a href="{{ route('suppliers.index') }}"
+                    <x-navigation.link :href="route('suppliers.index')" :active="request()->routeIs('suppliers*')">{{ __('Suppliers') }}</x-navigation.link>
+                    <x-navigation.link :href="route('layups.index')" :active="request()->routeIs('layups*')">{{ __('Layups') }}</x-navigation.link>
+                    <x-navigation.link :href="route('layers.index')" :active="request()->routeIs('layers*')">{{ __('Layers') }}</x-navigation.link>
+                    {{-- <a href="{{ route('suppliers.index') }}"
                         class="px-4 h-16 flex items-center text-sm font-medium border-b-2 transition-colors
                             {{ request()->routeIs('suppliers*') ? 'border-green-800 text-green-800' : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300' }}">
                         Suppliers
-                    </a>
-                    <a href="{{ route('layups.index') }}"
-                        class="px-4 h-16 flex items-center text-sm font-medium border-b-2 transition-colors
-                            {{ request()->routeIs('layups*') ? 'border-green-800 text-green-800' : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300' }}">
-                        Layups
-                    </a>
-                    <a href="{{ route('layers.index') }}"
-                        class="px-4 h-16 flex items-center text-sm font-medium border-b-2 transition-colors
-                            {{ request()->routeIs('layers*') ? 'border-green-800 text-green-800' : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300' }}">
-                        Layers
-                    </a>
+                    </a> --}}
                 </div>
             </div>
             <div class="flex items-center gap-3" x-data="{ confirmLogout: false }">
@@ -54,9 +47,9 @@
 
                 <div x-show="confirmLogout" x-transition:enter="transition ease-out duration-200"
                     x-transition:enter-start="opacity-0" x-transition:enter-end="opacity-100"
-                    x-transition:leave="transition ease-in duration-150 pointer-events-none" x-transition:leave-start="opacity-100"
-                    x-transition:leave-end="opacity-0" class="fixed inset-0 z-50 flex items-center justify-center p-4"
-                    style="display: none;">
+                    x-transition:leave="transition ease-in duration-150 pointer-events-none"
+                    x-transition:leave-start="opacity-100" x-transition:leave-end="opacity-0"
+                    class="fixed inset-0 z-50 flex items-center justify-center p-4" style="display: none;">
                     <div class="absolute inset-0 bg-black/40 backdrop-blur-sm" @click="confirmLogout = false">
                     </div>
                     <div x-show="confirmLogout" x-transition:enter="transition ease-out duration-200"

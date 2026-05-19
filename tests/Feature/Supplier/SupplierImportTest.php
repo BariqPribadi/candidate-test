@@ -51,10 +51,6 @@ class SupplierImportTest extends TestCase
         ]];
     }
 
-    // -------------------------------------------------------------------------
-    // Validation
-    // -------------------------------------------------------------------------
-
     public function test_import_requires_file(): void
     {
         $this->actingAs($this->user)
@@ -82,10 +78,6 @@ class SupplierImportTest extends TestCase
             ])
             ->assertSessionHasErrors('conflict_strategy');
     }
-
-    // -------------------------------------------------------------------------
-    // import() — no conflict scenarios
-    // -------------------------------------------------------------------------
 
     public function test_import_creates_supplier_and_layup_when_no_conflicts(): void
     {
@@ -140,10 +132,6 @@ class SupplierImportTest extends TestCase
             ->assertSessionHas('info');
     }
 
-    // -------------------------------------------------------------------------
-    // import() — conflict: duplicate_layer_order_in_file
-    // -------------------------------------------------------------------------
-
     public function test_import_detects_duplicate_layer_order_in_file_and_shows_modal(): void
     {
         $data = [[
@@ -167,10 +155,6 @@ class SupplierImportTest extends TestCase
             ->assertRedirect(route('suppliers.index'))
             ->assertSessionHas('show_layer_conflict_modal', true);
     }
-
-    // -------------------------------------------------------------------------
-    // import() — conflict: layer_order with resolve strategy
-    // -------------------------------------------------------------------------
 
     public function test_import_with_resolve_strategy_and_conflicts_stores_session_and_shows_resolver(): void
     {
@@ -228,10 +212,6 @@ class SupplierImportTest extends TestCase
             ->assertSessionHas('show_layer_conflict_modal', true);
     }
 
-    // -------------------------------------------------------------------------
-    // import() — overwrite strategy bypasses modal
-    // -------------------------------------------------------------------------
-
     public function test_import_with_overwrite_strategy_executes_immediately(): void
     {
         $supplier = Supplier::factory()->create(['name' => 'Supplier A']);
@@ -260,10 +240,6 @@ class SupplierImportTest extends TestCase
 
         $this->assertDatabaseHas('clt_layers', ['thickness' => 99, 'width' => 999]);
     }
-
-    // -------------------------------------------------------------------------
-    // importExecute()
-    // -------------------------------------------------------------------------
 
     public function test_import_execute_with_proceed_runs_import_from_session(): void
     {
@@ -298,10 +274,6 @@ class SupplierImportTest extends TestCase
             ->assertRedirect(route('suppliers.index'))
             ->assertSessionHas('error');
     }
-
-    // -------------------------------------------------------------------------
-    // importResolve()
-    // -------------------------------------------------------------------------
 
     public function test_import_resolve_applies_decisions_correctly(): void
     {
@@ -377,10 +349,6 @@ class SupplierImportTest extends TestCase
             ->post(route('suppliers.import.resolve'), [])
             ->assertSessionHasErrors('resolutions');
     }
-
-    // -------------------------------------------------------------------------
-    // Dry Run
-    // -------------------------------------------------------------------------
 
     public function test_dry_run_previews_new_supplier_without_writing(): void
     {

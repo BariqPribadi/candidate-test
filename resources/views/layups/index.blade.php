@@ -2,20 +2,18 @@
 
 @section('content')
     <div class="max-w-screen-xl mx-auto px-6 py-8">
-        <div class="flex flex-col sm:flex-row sm:items-start justify-between gap-4 mb-6">
-            <div>
-                <h1 class="text-2xl font-bold text-gray-900">Layups</h1>
-                <p class="text-sm text-gray-500 mt-1">All CLT layup configurations across suppliers.</p>
-            </div>
-            <a href="{{ route('layups.create') }}"
-                class="flex items-center justify-center gap-2 bg-green-800 hover:bg-green-900 text-white text-sm font-medium px-4 py-2.5 rounded-lg transition-colors shrink-0">
-                <x-heroicon-o-plus class="w-4 h-4" />
-                Add Layup
-            </a>
-        </div>
+        <x-page.header :href="route('layups.create')">
+            <x-slot:title>{{ __('Layups') }}</x-slot:title>
+            <x-slot:subtitle>{{ __('All CLT layup configurations across suppliers.') }}</x-slot:subtitle>
+            <x-slot:button>{{ __('Add Layup') }}</x-slot:button>
+        </x-page.header>
+
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
             <div class="flex flex-col sm:flex-row gap-2 w-full sm:w-auto">
-                <form method="GET" action="{{ route('layups.index') }}" class="w-full sm:w-56">
+                <x-page.search-form :action="route('layups.index')" placeholder="Search by layup name..." />
+                <x-page.search-form :action="route('layups.index')" param="supplier" placeholder="Search by supplier..." />
+
+                {{-- <form method="GET" action="{{ route('layups.index') }}" class="w-full sm:w-56">
                     <div class="relative">
                         <x-heroicon-o-magnifying-glass
                             class="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
@@ -38,40 +36,34 @@
                             <input type="hidden" name="{{ $key }}" value="{{ $val }}">
                         @endforeach
                     </div>
-                </form>
+                </form> --}}
+
             </div>
 
             <div class="flex items-center gap-2 shrink-0">
                 @php $hasFilter = request()->hasAny(['sort', 'species', 'status']); @endphp
-                <div class="relative" x-data="{ open: false }">
-                    <button @click="open = !open" @click.outside="open = false" type="button"
-                        class="flex items-center gap-2 text-sm font-medium border px-4 py-2 rounded-lg transition-colors
-                            {{ $hasFilter ? 'border-green-700 text-green-700 bg-green-50' : 'border-gray-200 text-gray-600 bg-white hover:bg-gray-50' }}">
-                        <x-heroicon-o-funnel class="w-4 h-4" />
-                        Filter
-                        @if ($hasFilter)
-                            <span class="w-1.5 h-1.5 rounded-full bg-green-600"></span>
-                        @endif
-                    </button>
-                    <div x-show="open" x-transition:enter="transition ease-out duration-150"
-                        x-transition:enter-start="opacity-0 scale-95" x-transition:enter-end="opacity-100 scale-100"
-                        x-transition:leave="transition ease-in duration-100"
-                        x-transition:leave-start="opacity-100 scale-100" x-transition:leave-end="opacity-0 scale-95"
-                        class="absolute right-0 top-full mt-2 w-56 bg-white border border-gray-200 rounded-xl shadow-lg p-3 z-20"
-                        style="display: none;">
-                        <p class="text-xs font-semibold text-gray-400 uppercase tracking-wider px-3 mb-1">Ply Count</p>
-                        <a href="{{ route('layups.index', array_merge(request()->query(), ['sort' => 'layers_asc', 'page' => 1])) }}"
-                            class="flex items-center gap-2.5 px-3 py-2 text-sm rounded-lg transition-colors
-                                {{ request('sort') === 'layers_asc' ? 'bg-green-50 text-green-700 font-medium' : 'text-gray-600 hover:bg-gray-50' }}">
-                            <x-heroicon-o-arrow-up class="w-4 h-4" /> Ascending
-                        </a>
-                        <a href="{{ route('layups.index', array_merge(request()->query(), ['sort' => 'layers_desc', 'page' => 1])) }}"
-                            class="flex items-center gap-2.5 px-3 py-2 text-sm rounded-lg transition-colors
-                                {{ request('sort') === 'layers_desc' ? 'bg-green-50 text-green-700 font-medium' : 'text-gray-600 hover:bg-gray-50' }}">
-                            <x-heroicon-o-arrow-down class="w-4 h-4" /> Descending
-                        </a>
-                        <div class="border-t border-gray-100 mt-2 pt-2">
-                            <p class="text-xs font-semibold text-gray-400 uppercase tracking-wider px-3 mb-1">Status</p>
+                <x-page.dropdown :active="$hasFilter" width="w-56">
+                    <x-heroicon-o-funnel class="w-4 h-4" />
+                    Filter
+                    @if ($hasFilter)
+                        <span class="w-1.5 h-1.5 rounded-full bg-green-600"></span>
+                    @endif
+
+                    <x-slot name="panel">
+                        <x-page.filter-section label="Ply Count" :divider="false">
+                            <a href="{{ route('layups.index', array_merge(request()->query(), ['sort' => 'layers_asc', 'page' => 1])) }}"
+                                class="flex items-center gap-2.5 px-3 py-2 text-sm rounded-lg transition-colors
+                                    {{ request('sort') === 'layers_asc' ? 'bg-green-50 text-green-700 font-medium' : 'text-gray-600 hover:bg-gray-50' }}">
+                                <x-heroicon-o-arrow-up class="w-4 h-4" /> Ascending
+                            </a>
+                            <a href="{{ route('layups.index', array_merge(request()->query(), ['sort' => 'layers_desc', 'page' => 1])) }}"
+                                class="flex items-center gap-2.5 px-3 py-2 text-sm rounded-lg transition-colors
+                                    {{ request('sort') === 'layers_desc' ? 'bg-green-50 text-green-700 font-medium' : 'text-gray-600 hover:bg-gray-50' }}">
+                                <x-heroicon-o-arrow-down class="w-4 h-4" /> Descending
+                            </a>
+                        </x-page.filter-section>
+
+                        <x-page.filter-section label="Status">
                             @foreach (['active' => 'Active', 'draft' => 'Draft', 'archived' => 'Archived'] as $val => $label)
                                 <a href="{{ route('layups.index', array_merge(request()->query(), ['status' => $val, 'page' => 1])) }}"
                                     class="flex items-center gap-2.5 px-3 py-2 text-sm rounded-lg transition-colors
@@ -79,11 +71,10 @@
                                     {{ $label }}
                                 </a>
                             @endforeach
-                        </div>
+                        </x-page.filter-section>
+
                         @if ($allSpecies->isNotEmpty())
-                            <div class="border-t border-gray-100 mt-2 pt-2">
-                                <p class="text-xs font-semibold text-gray-400 uppercase tracking-wider px-3 mb-1">Species
-                                </p>
+                            <x-page.filter-section label="Species">
                                 @foreach ($allSpecies as $species)
                                     <a href="{{ route('layups.index', array_merge(request()->query(), ['species' => $species, 'page' => 1])) }}"
                                         class="flex items-center gap-2.5 px-3 py-2 text-sm rounded-lg transition-colors
@@ -91,61 +82,22 @@
                                         {{ $species }}
                                     </a>
                                 @endforeach
-                            </div>
+                            </x-page.filter-section>
                         @endif
 
                         @if ($hasFilter)
-                            <div class="border-t border-gray-100 mt-2 pt-2">
+                            <x-page.filter-section>
                                 <a href="{{ route('layups.index', array_filter(request()->query(), fn($k) => !in_array($k, ['sort', 'species', 'status']), ARRAY_FILTER_USE_KEY)) }}"
                                     class="flex items-center gap-2.5 px-3 py-2 text-xs text-gray-400 hover:text-gray-600 hover:bg-gray-50 rounded-lg transition-colors">
                                     <x-heroicon-o-x-mark class="w-3.5 h-3.5" /> Clear filters
                                 </a>
-                            </div>
+                            </x-page.filter-section>
                         @endif
-                    </div>
-                </div>
-                <div x-data>
-                    <button type="button" @click="$dispatch('open-import-modal')"
-                        class="flex items-center gap-2 text-sm font-medium text-gray-600 border border-gray-200 bg-white hover:bg-gray-50 px-4 py-2 rounded-lg transition-colors">
-                        <x-heroicon-o-arrow-up-tray class="w-4 h-4" />
-                        Import
-                    </button>
-                </div>
-                <div class="relative" x-data="{ open: false }">
-                    <button @click="open = !open" @click.outside="open = false" type="button"
-                        class="flex items-center gap-2 text-sm font-medium text-gray-600 border border-gray-200 bg-white hover:bg-gray-50 px-4 py-2 rounded-lg transition-colors">
-                        <x-heroicon-o-arrow-down-tray class="w-4 h-4" />
-                        Export
-                        <x-heroicon-o-chevron-down class="w-3.5 h-3.5 text-gray-400" />
-                    </button>
-                    <div x-show="open" x-transition:enter="transition ease-out duration-150"
-                        x-transition:enter-start="opacity-0 scale-95" x-transition:enter-end="opacity-100 scale-100"
-                        x-transition:leave="transition ease-in duration-100"
-                        x-transition:leave-start="opacity-100 scale-100" x-transition:leave-end="opacity-0 scale-95"
-                        class="absolute right-0 top-full mt-2 w-44 bg-white border border-gray-200 rounded-xl shadow-lg p-2 z-20"
-                        style="display: none;">
-                        <p class="text-xs font-semibold text-gray-400 uppercase tracking-wider px-3 py-1.5">Format</p>
-                        <a href="{{ route('layups.export', ['format' => 'json']) }}"
-                            class="flex items-center gap-2.5 px-3 py-2 text-sm text-gray-600 hover:bg-gray-50 rounded-lg transition-colors">
-                            <span class="w-5 text-center text-xs font-bold text-blue-600">{ }</span> JSON
-                        </a>
-                        <a href="{{ route('layups.export', ['format' => 'csv']) }}"
-                            class="flex items-center gap-2.5 px-3 py-2 text-sm text-gray-600 hover:bg-gray-50 rounded-lg transition-colors">
-                            <span class="w-5 text-center text-xs font-bold text-green-600">CSV</span> CSV
-                        </a>
-                        <div class="border-t border-gray-100 mt-1 pt-1">
-                            <p class="text-xs font-semibold text-gray-400 uppercase tracking-wider px-3 py-1.5">Excel</p>
-                            <a href="{{ route('layups.export', ['format' => 'xlsx']) }}"
-                                class="flex items-center gap-2.5 px-3 py-2 text-sm text-gray-600 hover:bg-gray-50 rounded-lg transition-colors">
-                                <span class="w-5 text-center text-xs font-bold text-emerald-600">XLS</span> Multi-Sheet
-                            </a>
-                            <a href="{{ route('layups.export', ['format' => 'xlsx_flat']) }}"
-                                class="flex items-center gap-2.5 px-3 py-2 text-sm text-gray-600 hover:bg-gray-50 rounded-lg transition-colors">
-                                <span class="w-5 text-center text-xs font-bold text-emerald-600">XLS</span> Single Table
-                            </a>
-                        </div>
-                    </div>
-                </div>
+                    </x-slot>
+                </x-page.dropdown>
+
+                <x-ui.import-button />
+                <x-page.export-menu route="layups.export" />
             </div>
         </div>
         @if (session('dry_run_result'))
@@ -248,8 +200,7 @@
                                 Species</th>
                             <th class="text-left text-xs font-semibold text-gray-400 tracking-wider uppercase px-6 py-3.5">
                                 Status</th>
-                            <th
-                                class="text-right text-xs font-semibold text-gray-400 tracking-wider uppercase px-6 py-3.5">
+                            <th class="text-right text-xs font-semibold text-gray-400 tracking-wider uppercase px-6 py-3.5">
                                 Actions</th>
                         </tr>
                     </thead>
@@ -452,207 +403,241 @@
         </div>
     </div>
 
-    <div x-data="{
-        open: false,
-        file: null,
-        dragging: false,
-        strategy: 'resolve',
-        dryRun: false,
-        fileName: null,
-        hasSupplierInFile: false,
-        selectedSupplier: '',
-        get showSupplierOverrideWarning() {
-            return this.hasSupplierInFile && this.selectedSupplier !== '';
-        },
-        handleFile(f) {
-            this.file = f;
-            this.fileName = f.name;
-            this.hasSupplierInFile = false;
-    
-            const ext = f.name.split('.').pop().toLowerCase();
-    
-            if (ext === 'json') {
-                const reader = new FileReader();
-                reader.onload = (e) => {
-                    try {
-                        const data = JSON.parse(e.target.result);
-                        const arr = Array.isArray(data) ? data : [data];
-                        this.hasSupplierInFile = arr.length > 0 && 'supplier_name' in arr[0];
-                    } catch { this.hasSupplierInFile = false; }
-                };
-                reader.readAsText(f);
-            } else if (ext === 'csv') {
-                const reader = new FileReader();
-                reader.onload = (e) => {
-                    const firstLine = (e.target.result.split('\n')[0] || '');
-                    const headers = firstLine.split(',').map(h => h.trim().toLowerCase().replace(/\x22/g, ''));
-                    this.hasSupplierInFile = headers.includes('supplier_name');
-                };
-                reader.readAsText(f);
+    @include('partials.import-modal', [
+        'title' => 'Import Layups Data',
+        'importRoute' => 'layups.import',
+        'templateRoutePrefix' => 'layups.import.template',
+        'showSupplierDropdown' => true,
+        'showRecommendedBadge' => true,
+        'strategies' => [
+            'resolve' => 'Resolve Conflicts Manually',
+            'duplicate' => 'Duplicate Layup (suffix "imported")',
+            'overwrite' => 'Overwrite Existing',
+        ],
+        'strategyDescriptions' => [
+            'resolve' =>
+                'You will review each conflict side-by-side and decide to keep existing or accept incoming data.',
+            'duplicate' =>
+                'Conflicting layups will be duplicated with an "(imported)" suffix for manual cleanup later.',
+            'overwrite' =>
+                'Incoming data will permanently replace existing layups and layers. This cannot be undone.',
+        ],
+        'allSuppliers' => $allSuppliers,
+    ])
+
+    @if (false)
+        {{-- Old inline import modal — kept for reference --}}
+        <div x-data="{
+            open: false,
+            file: null,
+            dragging: false,
+            strategy: 'resolve',
+            dryRun: false,
+            fileName: null,
+            hasSupplierInFile: false,
+            selectedSupplier: '',
+            get showSupplierOverrideWarning() {
+                return this.hasSupplierInFile && this.selectedSupplier !== '';
+            },
+            handleFile(f) {
+                this.file = f;
+                this.fileName = f.name;
+                this.hasSupplierInFile = false;
+        
+                const ext = f.name.split('.').pop().toLowerCase();
+        
+                if (ext === 'json') {
+                    const reader = new FileReader();
+                    reader.onload = (e) => {
+                        try {
+                            const data = JSON.parse(e.target.result);
+                            const arr = Array.isArray(data) ? data : [data];
+                            this.hasSupplierInFile = arr.length > 0 && 'supplier_name' in arr[0];
+                        } catch { this.hasSupplierInFile = false; }
+                    };
+                    reader.readAsText(f);
+                } else if (ext === 'csv') {
+                    const reader = new FileReader();
+                    reader.onload = (e) => {
+                        const firstLine = (e.target.result.split('\n')[0] || '');
+                        const headers = firstLine.split(',').map(h => h.trim().toLowerCase().replace(/\x22/g, ''));
+                        this.hasSupplierInFile = headers.includes('supplier_name');
+                    };
+                    reader.readAsText(f);
+                }
             }
-        }
-    }" x-on:open-import-modal.window="open = true" x-show="open"
-        x-transition:enter="transition ease-out duration-200" x-transition:enter-start="opacity-0"
-        x-transition:enter-end="opacity-100" x-transition:leave="transition ease-in duration-150 pointer-events-none"
-        x-transition:leave-start="opacity-100" x-transition:leave-end="opacity-0"
-        class="fixed inset-0 z-50 flex items-center justify-center p-4" style="display: none;">
-        <div class="absolute inset-0 bg-black/40 backdrop-blur-sm" @click="open = false"></div>
-        <div x-show="open" x-transition:enter="transition ease-out duration-200"
-            x-transition:enter-start="opacity-0 scale-95" x-transition:enter-end="opacity-100 scale-100"
-            x-transition:leave="transition ease-in duration-150" x-transition:leave-start="opacity-100 scale-100"
-            x-transition:leave-end="opacity-0 scale-95" class="relative bg-white rounded-2xl shadow-xl w-full max-w-md">
-            <div class="flex items-center justify-between px-6 py-4 border-b border-gray-100">
-                <div>
-                    <h3 class="text-lg font-semibold text-gray-900">Import Layups Data</h3>
-                    <p class="text-sm text-gray-400 mt-0.5">JSON, CSV, or Excel — up to 10MB</p>
+        }" x-on:open-import-modal.window="open = true" x-show="open"
+            x-transition:enter="transition ease-out duration-200" x-transition:enter-start="opacity-0"
+            x-transition:enter-end="opacity-100" x-transition:leave="transition ease-in duration-150 pointer-events-none"
+            x-transition:leave-start="opacity-100" x-transition:leave-end="opacity-0"
+            class="fixed inset-0 z-50 flex items-center justify-center p-4" style="display: none;">
+            <div class="absolute inset-0 bg-black/40 backdrop-blur-sm" @click="open = false"></div>
+            <div x-show="open" x-transition:enter="transition ease-out duration-200"
+                x-transition:enter-start="opacity-0 scale-95" x-transition:enter-end="opacity-100 scale-100"
+                x-transition:leave="transition ease-in duration-150" x-transition:leave-start="opacity-100 scale-100"
+                x-transition:leave-end="opacity-0 scale-95"
+                class="relative bg-white rounded-2xl shadow-xl w-full max-w-md">
+                <div class="flex items-center justify-between px-6 py-4 border-b border-gray-100">
+                    <div>
+                        <h3 class="text-lg font-semibold text-gray-900">Import Layups Data</h3>
+                        <p class="text-sm text-gray-400 mt-0.5">JSON, CSV, or Excel — up to 10MB</p>
+                    </div>
+                    <button @click="open = false" class="text-gray-400 hover:text-gray-600 transition-colors">
+                        <x-heroicon-o-x-mark class="w-5 h-5" />
+                    </button>
                 </div>
-                <button @click="open = false" class="text-gray-400 hover:text-gray-600 transition-colors">
-                    <x-heroicon-o-x-mark class="w-5 h-5" />
-                </button>
+
+                <form action="{{ route('layups.import') }}" method="POST" enctype="multipart/form-data">
+                    @csrf
+                    <div class="px-6 py-5 space-y-5">
+                        <div class="relative border-2 border-dashed rounded-xl p-8 text-center transition-colors cursor-pointer"
+                            :class="dragging ? 'border-green-500 bg-green-50' :
+                                'border-gray-200 hover:border-gray-300 bg-gray-50'"
+                            @dragover.prevent="dragging = true" @dragleave.prevent="dragging = false"
+                            @drop.prevent="dragging = false; handleFile($event.dataTransfer.files[0])"
+                            @click="$refs.fileInput.click()">
+
+                            <input type="file" name="file" accept=".json,.csv,.xlsx,.xls" class="hidden"
+                                x-ref="fileInput" @change="handleFile($event.target.files[0])">
+
+                            <template x-if="!fileName">
+                                <div>
+                                    <x-heroicon-o-arrow-up-tray class="w-8 h-8 text-gray-300 mx-auto mb-3" />
+                                    <p class="text-base font-medium text-gray-600">
+                                        <span class="text-green-700">Click to upload</span> or drag and drop
+                                    </p>
+                                    <p class="text-sm text-gray-400 mt-1">JSON, CSV, or Excel (.xlsx)</p>
+                                </div>
+                            </template>
+                            <template x-if="fileName">
+                                <div>
+                                    <x-heroicon-o-document-check class="w-8 h-8 text-green-600 mx-auto mb-2" />
+                                    <p class="text-base font-medium text-gray-800" x-text="fileName"></p>
+                                    <p class="text-sm text-green-600 mt-1">File ready to import</p>
+                                </div>
+                            </template>
+                        </div>
+                        <div class="flex items-center gap-2 text-sm text-gray-400">
+                            <x-heroicon-o-arrow-down-tray class="w-4 h-4 shrink-0" />
+                            <span>Download template:</span>
+                            <a href="{{ route('layups.import.template', 'json') }}"
+                                class="text-green-700 hover:underline font-medium">JSON</a>
+                            <span>·</span>
+                            <a href="{{ route('layups.import.template', 'csv') }}"
+                                class="text-green-700 hover:underline font-medium">CSV</a>
+                            <span>·</span>
+                            <a href="{{ route('layups.import.template', 'xlsx') }}"
+                                class="text-green-700 hover:underline font-medium">Excel</a>
+                        </div>
+                        <div
+                            class="flex items-start gap-2 text-sm bg-amber-50 border border-amber-200 text-amber-700 px-3 py-2.5 rounded-lg">
+                            <x-heroicon-o-information-circle class="w-4 h-4 shrink-0 mt-0.5" />
+                            <span>For Excel import, use <span class="font-semibold">Single Table</span> format only.
+                                Multi-Sheet Excel exports are not supported for import.</span>
+                        </div>
+
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 mb-1.5">
+                                Target Supplier
+                                <template x-if="!hasSupplierInFile"><span class="text-red-500">*</span></template>
+                                <template x-if="hasSupplierInFile"><span
+                                        class="text-xs font-normal text-green-600 ml-1">(from
+                                        file)</span></template>
+                            </label>
+                            <div class="relative">
+                                <select name="supplier_id" x-model="selectedSupplier" :required="!hasSupplierInFile"
+                                    :disabled="hasSupplierInFile"
+                                    :class="hasSupplierInFile ? 'bg-gray-100 text-gray-400 cursor-not-allowed' :
+                                        'bg-white text-gray-700'"
+                                    class="w-full text-sm border border-gray-200 rounded-lg px-3 py-2.5 focus:outline-none focus:ring-2 focus:ring-green-700 focus:border-transparent appearance-none">
+                                    <option value="">-- Select Supplier --</option>
+                                    @foreach ($allSuppliers as $sup)
+                                        <option value="{{ $sup->id }}">{{ $sup->name }}</option>
+                                    @endforeach
+                                </select>
+                                <x-heroicon-o-chevron-down
+                                    class="w-4 h-4 text-gray-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                            </div>
+                            <p class="text-xs mt-1.5" :class="hasSupplierInFile ? 'text-green-600' : 'text-gray-400'">
+                                <template x-if="hasSupplierInFile">
+                                    <span>Supplier will be read from each row in the file — multi-supplier import
+                                        supported.</span>
+                                </template>
+                                <template x-if="!hasSupplierInFile">
+                                    <span>All layups in the file will be imported under this selected supplier.</span>
+                                </template>
+                            </p>
+                            <div x-show="showSupplierOverrideWarning"
+                                x-transition:enter="transition ease-out duration-200"
+                                x-transition:enter-start="opacity-0 -translate-y-1"
+                                x-transition:enter-end="opacity-100 translate-y-0"
+                                class="mt-2 flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2.5 text-xs text-amber-700">
+                                <x-heroicon-o-exclamation-triangle class="w-4 h-4 shrink-0 mt-0.5 text-amber-500" />
+                                <span>This file already contains <strong>supplier_name</strong> per row. Selecting a
+                                    supplier
+                                    above will <strong>override</strong> the file's supplier info — all layups will be
+                                    imported
+                                    under the selected supplier instead.</span>
+                            </div>
+                        </div>
+
+                        <div>
+                            <div class="flex items-center justify-between mb-1.5">
+                                <label class="block text-sm font-medium text-gray-700">Conflict Resolution Strategy</label>
+                                <template x-if="strategy === 'resolve'">
+                                    <span
+                                        class="text-xs font-semibold text-green-700 bg-green-50 border border-green-200 px-2 py-0.5 rounded-full">Recommended</span>
+                                </template>
+                                <template x-if="strategy === 'overwrite'">
+                                    <span
+                                        class="text-xs font-semibold text-red-700 bg-red-50 border border-red-200 px-2 py-0.5 rounded-full">Destructive</span>
+                                </template>
+                            </div>
+                            <div class="relative">
+                                <select name="conflict_strategy" x-model="strategy"
+                                    class="w-full text-sm border border-gray-200 rounded-lg px-3 py-2.5 bg-white text-gray-700 focus:outline-none focus:ring-2 focus:ring-green-700 focus:border-transparent appearance-none">
+                                    <option value="resolve">Resolve Conflicts Manually</option>
+                                    <option value="duplicate">Duplicate Layup (suffix "imported")</option>
+                                    <option value="overwrite">Overwrite Existing</option>
+                                </select>
+                                <x-heroicon-o-chevron-down
+                                    class="w-4 h-4 text-gray-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                            </div>
+                            <p class="text-sm mt-1.5"
+                                :class="strategy === 'overwrite' ? 'text-red-500' : 'text-gray-400'">
+                                <template x-if="strategy === 'resolve'">
+                                    <span>You will review each conflict side-by-side and decide to keep existing or accept
+                                        incoming data.</span>
+                                </template>
+                                <template x-if="strategy === 'duplicate'">
+                                    <span>Conflicting layups will be duplicated with an "(imported)" suffix for manual
+                                        cleanup
+                                        later.</span>
+                                </template>
+                                <template x-if="strategy === 'overwrite'">
+                                    <span>Incoming data will permanently replace existing layups and layers. This cannot be
+                                        undone.</span>
+                                </template>
+                            </p>
+                        </div>
+                    </div>
+                    <div class="flex items-center justify-end gap-3 px-6 py-4 border-t border-gray-100">
+                        <button type="button" @click="open = false"
+                            class="px-4 py-2.5 text-sm font-medium text-gray-700 bg-gray-100 hover:bg-gray-200 rounded-lg transition-colors">
+                            Cancel
+                        </button>
+                        <button type="submit" :disabled="!fileName"
+                            class="flex items-center gap-2 px-4 py-2.5 text-sm font-medium text-white rounded-lg transition-colors"
+                            :class="fileName ? 'bg-green-800 hover:bg-green-900' : 'bg-gray-300 cursor-not-allowed'">
+                            <x-heroicon-o-document-arrow-up class="w-4 h-4" />
+                            <span>Confirm Import</span>
+                        </button>
+                    </div>
+                </form>
             </div>
-
-            <form action="{{ route('layups.import') }}" method="POST" enctype="multipart/form-data">
-                @csrf
-                <div class="px-6 py-5 space-y-5">
-                    <div class="relative border-2 border-dashed rounded-xl p-8 text-center transition-colors cursor-pointer"
-                        :class="dragging ? 'border-green-500 bg-green-50' : 'border-gray-200 hover:border-gray-300 bg-gray-50'"
-                        @dragover.prevent="dragging = true" @dragleave.prevent="dragging = false"
-                        @drop.prevent="dragging = false; handleFile($event.dataTransfer.files[0])"
-                        @click="$refs.fileInput.click()">
-
-                        <input type="file" name="file" accept=".json,.csv,.xlsx,.xls" class="hidden"
-                            x-ref="fileInput" @change="handleFile($event.target.files[0])">
-
-                        <template x-if="!fileName">
-                            <div>
-                                <x-heroicon-o-arrow-up-tray class="w-8 h-8 text-gray-300 mx-auto mb-3" />
-                                <p class="text-base font-medium text-gray-600">
-                                    <span class="text-green-700">Click to upload</span> or drag and drop
-                                </p>
-                                <p class="text-sm text-gray-400 mt-1">JSON, CSV, or Excel (.xlsx)</p>
-                            </div>
-                        </template>
-                        <template x-if="fileName">
-                            <div>
-                                <x-heroicon-o-document-check class="w-8 h-8 text-green-600 mx-auto mb-2" />
-                                <p class="text-base font-medium text-gray-800" x-text="fileName"></p>
-                                <p class="text-sm text-green-600 mt-1">File ready to import</p>
-                            </div>
-                        </template>
-                    </div>
-                    <div class="flex items-center gap-2 text-sm text-gray-400">
-                        <x-heroicon-o-arrow-down-tray class="w-4 h-4 shrink-0" />
-                        <span>Download template:</span>
-                        <a href="{{ route('layups.import.template', 'json') }}"
-                            class="text-green-700 hover:underline font-medium">JSON</a>
-                        <span>·</span>
-                        <a href="{{ route('layups.import.template', 'csv') }}"
-                            class="text-green-700 hover:underline font-medium">CSV</a>
-                        <span>·</span>
-                        <a href="{{ route('layups.import.template', 'xlsx') }}"
-                            class="text-green-700 hover:underline font-medium">Excel</a>
-                    </div>
-                    <div
-                        class="flex items-start gap-2 text-sm bg-amber-50 border border-amber-200 text-amber-700 px-3 py-2.5 rounded-lg">
-                        <x-heroicon-o-information-circle class="w-4 h-4 shrink-0 mt-0.5" />
-                        <span>For Excel import, use <span class="font-semibold">Single Table</span> format only.
-                            Multi-Sheet Excel exports are not supported for import.</span>
-                    </div>
-
-                    <div>
-                        <label class="block text-sm font-medium text-gray-700 mb-1.5">
-                            Target Supplier
-                            <template x-if="!hasSupplierInFile"><span class="text-red-500">*</span></template>
-                            <template x-if="hasSupplierInFile"><span class="text-xs font-normal text-green-600 ml-1">(from
-                                    file)</span></template>
-                        </label>
-                        <div class="relative">
-                            <select name="supplier_id" x-model="selectedSupplier" :required="!hasSupplierInFile"
-                                :disabled="hasSupplierInFile"
-                                :class="hasSupplierInFile ? 'bg-gray-100 text-gray-400 cursor-not-allowed' :
-                                    'bg-white text-gray-700'"
-                                class="w-full text-sm border border-gray-200 rounded-lg px-3 py-2.5 focus:outline-none focus:ring-2 focus:ring-green-700 focus:border-transparent appearance-none">
-                                <option value="">-- Select Supplier --</option>
-                                @foreach ($allSuppliers as $sup)
-                                    <option value="{{ $sup->id }}">{{ $sup->name }}</option>
-                                @endforeach
-                            </select>
-                            <x-heroicon-o-chevron-down
-                                class="w-4 h-4 text-gray-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                        </div>
-                        <p class="text-xs mt-1.5" :class="hasSupplierInFile ? 'text-green-600' : 'text-gray-400'">
-                            <template x-if="hasSupplierInFile">
-                                <span>Supplier will be read from each row in the file — multi-supplier import
-                                    supported.</span>
-                            </template>
-                            <template x-if="!hasSupplierInFile">
-                                <span>All layups in the file will be imported under this selected supplier.</span>
-                            </template>
-                        </p>
-                        <div x-show="showSupplierOverrideWarning" x-transition:enter="transition ease-out duration-200"
-                            x-transition:enter-start="opacity-0 -translate-y-1"
-                            x-transition:enter-end="opacity-100 translate-y-0"
-                            class="mt-2 flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2.5 text-xs text-amber-700">
-                            <x-heroicon-o-exclamation-triangle class="w-4 h-4 shrink-0 mt-0.5 text-amber-500" />
-                            <span>This file already contains <strong>supplier_name</strong> per row. Selecting a supplier
-                                above will <strong>override</strong> the file's supplier info — all layups will be imported
-                                under the selected supplier instead.</span>
-                        </div>
-                    </div>
-
-                    <div>
-                        <div class="flex items-center justify-between mb-1.5">
-                            <label class="block text-sm font-medium text-gray-700">Conflict Resolution Strategy</label>
-                            <template x-if="strategy === 'resolve'">
-                                <span
-                                    class="text-xs font-semibold text-green-700 bg-green-50 border border-green-200 px-2 py-0.5 rounded-full">Recommended</span>
-                            </template>
-                            <template x-if="strategy === 'overwrite'">
-                                <span
-                                    class="text-xs font-semibold text-red-700 bg-red-50 border border-red-200 px-2 py-0.5 rounded-full">Destructive</span>
-                            </template>
-                        </div>
-                        <div class="relative">
-                            <select name="conflict_strategy" x-model="strategy"
-                                class="w-full text-sm border border-gray-200 rounded-lg px-3 py-2.5 bg-white text-gray-700 focus:outline-none focus:ring-2 focus:ring-green-700 focus:border-transparent appearance-none">
-                                <option value="resolve">Resolve Conflicts Manually</option>
-                                <option value="duplicate">Duplicate Layup (suffix "imported")</option>
-                                <option value="overwrite">Overwrite Existing</option>
-                            </select>
-                            <x-heroicon-o-chevron-down
-                                class="w-4 h-4 text-gray-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                        </div>
-                        <p class="text-sm mt-1.5" :class="strategy === 'overwrite' ? 'text-red-500' : 'text-gray-400'">
-                            <template x-if="strategy === 'resolve'">
-                                <span>You will review each conflict side-by-side and decide to keep existing or accept
-                                    incoming data.</span>
-                            </template>
-                            <template x-if="strategy === 'duplicate'">
-                                <span>Conflicting layups will be duplicated with an "(imported)" suffix for manual cleanup
-                                    later.</span>
-                            </template>
-                            <template x-if="strategy === 'overwrite'">
-                                <span>Incoming data will permanently replace existing layups and layers. This cannot be
-                                    undone.</span>
-                            </template>
-                        </p>
-                    </div>
-                </div>
-                <div class="flex items-center justify-end gap-3 px-6 py-4 border-t border-gray-100">
-                    <button type="button" @click="open = false"
-                        class="px-4 py-2.5 text-sm font-medium text-gray-700 bg-gray-100 hover:bg-gray-200 rounded-lg transition-colors">
-                        Cancel
-                    </button>
-                    <button type="submit" :disabled="!fileName"
-                        class="flex items-center gap-2 px-4 py-2.5 text-sm font-medium text-white rounded-lg transition-colors"
-                        :class="fileName ? 'bg-green-800 hover:bg-green-900' : 'bg-gray-300 cursor-not-allowed'">
-                        <x-heroicon-o-document-arrow-up class="w-4 h-4" />
-                        <span>Confirm Import</span>
-                    </button>
-                </div>
-            </form>
         </div>
-    </div>
+    @endif
+    {{-- End old inline import modal --}}
 
     <div x-data="{ open: {{ session('show_layer_conflict_modal') ? 'true' : 'false' }} }" x-show="open" x-transition:enter="transition ease-out duration-200"
         x-transition:enter-start="opacity-0" x-transition:enter-end="opacity-100"
@@ -723,7 +708,7 @@
             </div>
         </div>
     </div>
-    @include('suppliers.partials.conflict-resolution-modal', ['resolveRoute' => 'layups.import.resolve'])
+    @include('partials.conflict-resolution-modal', ['resolveRoute' => 'layups.import.resolve'])
 
     @if (session('show_xlsx_supplier_override'))
         <div x-data="{ open: true }" x-show="open" x-transition:enter="transition ease-out duration-200"

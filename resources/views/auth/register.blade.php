@@ -1,12 +1,18 @@
 <x-guest-layout>
-    <div class="mb-6">
-        <h1 class="text-xl font-bold text-gray-900">Create an account</h1>
-        <p class="text-sm text-gray-500 mt-1">Fill in the details below to get started</p>
-    </div>
+    <x-auth.header>
+        <x-slot:title>{{ __('Create an account') }}</x-slot:title>
+        <x-slot:subtitle>{{ __('Fill in the details below to get started') }}</x-slot:subtitle>
+    </x-auth.header>
 
     <form method="POST" action="{{ route('register') }}">
         @csrf
-        <div class="mb-4">
+        <x-form.group name="name" :label="__('Full Name')" :value="old('name')" autocomplete="name" required autofocus />
+        <x-form.group type="email" name="email" :label="__('Email')" :value="old('email')" autocomplete="username" required />
+        <x-form.group type="password" name="password" :label="__('Password')" autocomplete="new-password" required />
+        <x-form.group class="mb-6" type="password" name="password_confirmation" :label="__('Confirm Password')"
+            autocomplete="new-password" required />
+
+        {{-- <div class="mb-4">
             <label for="name" class="block text-sm font-medium text-gray-700 mb-1.5">
                 Full Name
             </label>
@@ -48,16 +54,14 @@
             @error('password_confirmation')
                 <p class="text-xs text-red-500 mt-1.5">{{ $message }}</p>
             @enderror
-        </div>
-        <button type="submit"
-            class="w-full bg-green-800 hover:bg-green-900 text-white text-sm font-medium py-2.5 rounded-lg transition-colors">
-            Create account
-        </button>
+        </div> --}}
+
+        <x-ui.primary-button>{{ __('Create account') }}</x-ui.primary-button>
         <p class="text-center text-sm text-gray-500 mt-5">
             Already have an account?
-            <a href="{{ route('login') }}" class="text-green-800 hover:text-green-900 font-medium">
-                Sign in
-            </a>
+            <x-auth.link :href="route('login')">
+                {{ __('Sign in') }}
+            </x-auth.link>
         </p>
     </form>
 </x-guest-layout>

@@ -90,20 +90,12 @@ class SupplierCrudTest extends TestCase
         $this->assertEquals('Supplier B', $names[0]);
     }
 
-    // -------------------------------------------------------------------------
-    // create
-    // -------------------------------------------------------------------------
-
     public function test_create_returns_200(): void
     {
         $this->actingAs($this->user)
             ->get(route('suppliers.create'))
             ->assertOk();
     }
-
-    // -------------------------------------------------------------------------
-    // store
-    // -------------------------------------------------------------------------
 
     public function test_store_creates_supplier_and_redirects(): void
     {
@@ -143,10 +135,6 @@ class SupplierCrudTest extends TestCase
             ->assertSessionHasErrors('name');
     }
 
-    // -------------------------------------------------------------------------
-    // show
-    // -------------------------------------------------------------------------
-
     public function test_show_returns_200(): void
     {
         $supplier = Supplier::factory()->create();
@@ -177,10 +165,6 @@ class SupplierCrudTest extends TestCase
         $this->assertEquals(4, $layups->perPage());
     }
 
-    // -------------------------------------------------------------------------
-    // edit
-    // -------------------------------------------------------------------------
-
     public function test_edit_returns_200(): void
     {
         $supplier = Supplier::factory()->create();
@@ -190,10 +174,6 @@ class SupplierCrudTest extends TestCase
             ->assertOk()
             ->assertViewHas('supplier');
     }
-
-    // -------------------------------------------------------------------------
-    // update
-    // -------------------------------------------------------------------------
 
     public function test_update_updates_supplier_and_redirects_to_show(): void
     {
@@ -230,10 +210,6 @@ class SupplierCrudTest extends TestCase
             ->patch(route('suppliers.update', $supplier), ['name' => ''])
             ->assertSessionHasErrors('name');
     }
-
-    // -------------------------------------------------------------------------
-    // destroy
-    // -------------------------------------------------------------------------
 
     public function test_destroy_soft_deletes_supplier(): void
     {

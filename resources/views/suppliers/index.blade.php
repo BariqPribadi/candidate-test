@@ -2,7 +2,13 @@
 
 @section('content')
     <div class="max-w-screen-xl mx-auto px-6 py-8">
-        <div class="flex flex-col sm:flex-row sm:items-start justify-between gap-4 mb-6">
+        <x-page.header :href="route('suppliers.create')">
+            <x-slot:title>{{ __('Suppliers') }}</x-slot:title>
+            <x-slot:subtitle>{{ __('Manage timber suppliers and material sourcing.') }}</x-slot:subtitle>
+            <x-slot:button>{{ __('Add Supplier') }}</x-slot:button>
+        </x-page.header>
+
+        {{-- <div class="flex flex-col sm:flex-row sm:items-start justify-between gap-4 mb-6">
             <div>
                 <h1 class="text-2xl font-bold text-gray-900">Suppliers</h1>
                 <p class="text-sm text-gray-500 mt-1">Manage timber suppliers and material sourcing.</p>
@@ -12,18 +18,63 @@
                 <x-heroicon-o-plus class="w-4 h-4" />
                 Add Supplier
             </a>
-        </div>
+        </div> --}}
+
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
-            <form method="GET" action="{{ route('suppliers.index') }}" class="w-full sm:w-72">
-                <div class="relative">
-                    <x-heroicon-o-magnifying-glass class="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
-                    <input type="text" name="search" value="{{ request('search') }}"
-                        placeholder="Search suppliers by name..."
-                        class="w-full pl-9 pr-4 py-2 text-sm border border-gray-200 rounded-lg bg-white placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-green-700 focus:border-transparent">
-                </div>
-            </form>
+            <x-page.search-form :action="route('suppliers.index')" placeholder="Search suppliers by name..." class="sm:w-72" />
+
             <div class="flex items-center gap-2 shrink-0">
-                <div class="relative" x-data="{ open: false }">
+                <x-page.dropdown :active="request('sort')" width="w-52">
+                    <x-heroicon-o-funnel class="w-4 h-4" />
+                    Filter
+
+                    @if (request('sort'))
+                        <span class="w-1.5 h-1.5 rounded-full bg-green-600"></span>
+                    @endif
+
+                    <x-slot name="panel">
+                        <x-page.filter-section label="Total Layups" :divider="false">
+                            <a href="{{ route('suppliers.index', array_merge(request()->query(), ['sort' => 'layups_asc', 'page' => 1])) }}"
+                                class="flex items-center gap-2.5 px-3 py-2 text-sm rounded-lg transition-colors
+                                {{ request('sort') === 'layups_asc' ? 'bg-green-50 text-green-700 font-medium' : 'text-gray-600 hover:bg-gray-50' }}">
+                                <x-heroicon-o-arrow-up class="w-4 h-4" />
+                                Ascending
+                            </a>
+                            <a href="{{ route('suppliers.index', array_merge(request()->query(), ['sort' => 'layups_desc', 'page' => 1])) }}"
+                                class="flex items-center gap-2.5 px-3 py-2 text-sm rounded-lg transition-colors
+                                {{ request('sort') === 'layups_desc' ? 'bg-green-50 text-green-700 font-medium' : 'text-gray-600 hover:bg-gray-50' }}">
+                                <x-heroicon-o-arrow-down class="w-4 h-4" />
+                                Descending
+                            </a>
+                        </x-page.filter-section>
+
+                        {{-- <p class="text-xs font-semibold text-gray-400 uppercase tracking-wider px-3 mb-1">Total Layups</p>
+                        <a href="{{ route('suppliers.index', array_merge(request()->query(), ['sort' => 'layups_asc', 'page' => 1])) }}"
+                            class="flex items-center gap-2.5 px-3 py-2 text-sm rounded-lg transition-colors
+                                {{ request('sort') === 'layups_asc' ? 'bg-green-50 text-green-700 font-medium' : 'text-gray-600 hover:bg-gray-50' }}">
+                            <x-heroicon-o-arrow-up class="w-4 h-4" />
+                            Ascending
+                        </a>
+                        <a href="{{ route('suppliers.index', array_merge(request()->query(), ['sort' => 'layups_desc', 'page' => 1])) }}"
+                            class="flex items-center gap-2.5 px-3 py-2 text-sm rounded-lg transition-colors
+                                {{ request('sort') === 'layups_desc' ? 'bg-green-50 text-green-700 font-medium' : 'text-gray-600 hover:bg-gray-50' }}">
+                            <x-heroicon-o-arrow-down class="w-4 h-4" />
+                            Descending
+                        </a> --}}
+
+                        @if (request('sort'))
+                            <x-page.filter-section>
+                                <a href="{{ route('suppliers.index', array_filter(request()->query(), fn($k) => $k !== 'sort', ARRAY_FILTER_USE_KEY)) }}"
+                                    class="flex items-center gap-2.5 px-3 py-2 text-xs text-gray-400 hover:text-gray-600 hover:bg-gray-50 rounded-lg transition-colors">
+                                    <x-heroicon-o-x-mark class="w-3.5 h-3.5" />
+                                    Clear filter
+                                </a>
+                            </x-page.filter-section>
+                        @endif
+                    </x-slot>
+                </x-page.dropdown>
+
+                {{-- <div class="relative" x-data="{ open: false }">
                     <button @click="open = !open" @click.outside="open = false" type="button"
                         class="flex items-center gap-2 text-sm font-medium border px-4 py-2 rounded-lg transition-colors
                             {{ request('sort') ? 'border-green-700 text-green-700 bg-green-50' : 'border-gray-200 text-gray-600 bg-white hover:bg-gray-50' }}">
@@ -52,6 +103,7 @@
                             <x-heroicon-o-arrow-down class="w-4 h-4" />
                             Descending
                         </a>
+
                         @if (request('sort'))
                             <div class="border-t border-gray-100 mt-2 pt-2">
                                 <a href="{{ route('suppliers.index', array_filter(request()->query(), fn($k) => $k !== 'sort', ARRAY_FILTER_USE_KEY)) }}"
@@ -62,22 +114,28 @@
                             </div>
                         @endif
                     </div>
-                </div>
-                <div x-data>
+                </div> --}}
+
+                <x-ui.import-button />
+
+                {{-- <div x-data>
                     <button type="button" @click="$dispatch('open-import-modal')"
                         class="flex items-center gap-2 text-sm font-medium text-gray-600 border border-gray-200 bg-white hover:bg-gray-50 px-4 py-2 rounded-lg transition-colors">
                         <x-heroicon-o-arrow-up-tray class="w-4 h-4" />
                         Import
                     </button>
-                </div>
+                </div> --}}
 
-                <div class="relative" x-data="{ open: false }">
+                <x-page.export-menu route="suppliers.export" />
+
+                {{-- <div class="relative" x-data="{ open: false }">
                     <button @click="open = !open" @click.outside="open = false" type="button"
                         class="flex items-center gap-2 text-sm font-medium text-gray-600 border border-gray-200 bg-white hover:bg-gray-50 px-4 py-2 rounded-lg transition-colors">
                         <x-heroicon-o-arrow-down-tray class="w-4 h-4" />
                         Export
                         <x-heroicon-o-chevron-down class="w-3.5 h-3.5 text-gray-400" />
                     </button>
+
                     <div x-show="open" x-transition:enter="transition ease-out duration-150"
                         x-transition:enter-start="opacity-0 scale-95" x-transition:enter-end="opacity-100 scale-100"
                         x-transition:leave="transition ease-in duration-100"
@@ -109,62 +167,70 @@
                             </a>
                         </div>
                     </div>
-                </div>
+                </div> --}}
             </div>
         </div>
+
         @if (session('dry_run_result'))
             @php $preview = session('dry_run_result'); @endphp
-            <div x-data="{ show: true }"
-                 x-show="show"
-                 x-init="setTimeout(() => show = false, 10000)"
-                 x-transition:leave="transition ease-in duration-300"
-                 x-transition:leave-start="opacity-100"
-                 x-transition:leave-end="opacity-0"
-                 class="mb-4 rounded-xl border border-blue-200 bg-blue-50 p-5">
+            <div x-data="{ show: true }" x-show="show" x-init="setTimeout(() => show = false, 10000)"
+                x-transition:leave="transition ease-in duration-300" x-transition:leave-start="opacity-100"
+                x-transition:leave-end="opacity-0" class="mb-4 rounded-xl border border-blue-200 bg-blue-50 p-5">
                 <div class="flex items-start gap-3">
                     <x-heroicon-o-beaker class="w-5 h-5 text-blue-600 mt-0.5 shrink-0" />
                     <div class="flex-1 min-w-0">
                         <p class="text-sm font-semibold text-blue-800 mb-1">Dry Run Complete — No data was written</p>
                         @if ($preview['blocked'])
                             <p class="text-sm text-blue-700">
-                                Import would be <strong>blocked</strong>: duplicate <code>layer_order</code> values detected within the file.
+                                Import would be <strong>blocked</strong>: duplicate <code>layer_order</code> values detected
+                                within the file.
                                 Please fix the file and try again.
                             </p>
                         @else
                             <p class="text-sm text-blue-700 mb-3">Here is what would happen if you run this import:</p>
                             <div class="flex flex-wrap gap-3">
                                 @if ($preview['created'] > 0)
-                                    <span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-green-100 text-green-800 text-xs font-medium">
+                                    <span
+                                        class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-green-100 text-green-800 text-xs font-medium">
                                         <x-heroicon-o-plus-circle class="w-3.5 h-3.5" />
                                         {{ $preview['created'] }} created
                                     </span>
                                 @endif
                                 @if ($preview['updated'] > 0)
-                                    <span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-yellow-100 text-yellow-800 text-xs font-medium">
+                                    <span
+                                        class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-yellow-100 text-yellow-800 text-xs font-medium">
                                         <x-heroicon-o-arrow-path class="w-3.5 h-3.5" />
                                         {{ $preview['updated'] }} overwritten
                                     </span>
                                 @endif
                                 @if ($preview['duplicated'] > 0)
-                                    <span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-purple-100 text-purple-800 text-xs font-medium">
+                                    <span
+                                        class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-purple-100 text-purple-800 text-xs font-medium">
                                         <x-heroicon-o-document-duplicate class="w-3.5 h-3.5" />
                                         {{ $preview['duplicated'] }} duplicated
                                     </span>
                                 @endif
                                 @if ($preview['skipped'] > 0)
-                                    <span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-gray-100 text-gray-600 text-xs font-medium">
+                                    <span
+                                        class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-gray-100 text-gray-600 text-xs font-medium">
                                         <x-heroicon-o-minus-circle class="w-3.5 h-3.5" />
                                         {{ $preview['skipped'] }} skipped (identical)
                                     </span>
                                 @endif
                                 @if ($preview['rejected'] > 0)
-                                    <span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-red-100 text-red-700 text-xs font-medium">
+                                    <span
+                                        class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-red-100 text-red-700 text-xs font-medium">
                                         <x-heroicon-o-x-circle class="w-3.5 h-3.5" />
                                         {{ $preview['rejected'] }} rejected (existing supplier, no layups in file)
                                     </span>
                                 @endif
-                                @if ($preview['created'] === 0 && $preview['updated'] === 0 && $preview['duplicated'] === 0 && $preview['rejected'] === 0)
-                                    <span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-gray-100 text-gray-600 text-xs font-medium">
+                                @if (
+                                    $preview['created'] === 0 &&
+                                        $preview['updated'] === 0 &&
+                                        $preview['duplicated'] === 0 &&
+                                        $preview['rejected'] === 0)
+                                    <span
+                                        class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-gray-100 text-gray-600 text-xs font-medium">
                                         <x-heroicon-o-check-circle class="w-3.5 h-3.5" />
                                         All data identical — nothing to import
                                     </span>
@@ -172,13 +238,14 @@
                             </div>
                             @if (collect($preview['conflicts'])->where('type', 'layer_order')->isNotEmpty())
                                 <p class="text-xs text-blue-600 mt-2">
-                                    {{ collect($preview['conflicts'])->where('type', 'layer_order')->count() }} layer conflict(s) detected — strategy will apply during actual import.
+                                    {{ collect($preview['conflicts'])->where('type', 'layer_order')->count() }} layer
+                                    conflict(s) detected — strategy will apply during actual import.
                                 </p>
                             @endif
                         @endif
                     </div>
                     <button @click="show = false" type="button"
-                            class="shrink-0 -mt-0.5 -mr-1 p-1 rounded-md text-blue-400 hover:text-blue-600 hover:bg-blue-100 transition-colors">
+                        class="shrink-0 -mt-0.5 -mr-1 p-1 rounded-md text-blue-400 hover:text-blue-600 hover:bg-blue-100 transition-colors">
                         <x-heroicon-o-x-mark class="w-4 h-4" />
                     </button>
                 </div>
@@ -312,6 +379,7 @@
                     </tbody>
                 </table>
             </div>
+
             @if ($suppliers->hasPages())
                 <div class="flex items-center justify-between px-6 py-4 border-t border-gray-100">
                     <p class="text-sm text-gray-500">
@@ -383,6 +451,26 @@
         </div>
     </div>
 
+    @include('partials.import-modal', [
+        'title'                => 'Import Supplier Data',
+        'importRoute'          => 'suppliers.import',
+        'templateRoutePrefix'  => 'suppliers.import.template',
+        'showDryRun'           => true,
+        'showRecommendedBadge' => true,
+        'strategies'           => [
+            'resolve'   => 'Resolve Conflicts Manually',
+            'duplicate' => 'Duplicate Layup (suffix "imported")',
+            'overwrite' => 'Overwrite Existing',
+        ],
+        'strategyDescriptions' => [
+            'resolve'   => 'You will review each conflict side-by-side and decide to keep existing or accept incoming data.',
+            'duplicate' => 'Conflicting layups will be duplicated with an "(imported)" suffix for manual cleanup later.',
+            'overwrite' => 'Incoming data will permanently replace existing layups and layers. This cannot be undone.',
+        ],
+    ])
+
+    @if (false)
+    {{-- Old inline import modal — kept for reference --}}
     <div x-data="{
         open: false,
         file: null,
@@ -528,12 +616,14 @@
             </form>
         </div>
     </div>
+    @endif
+    {{-- End old inline import modal --}}
 
     <div x-data="{ open: {{ session('show_layer_conflict_modal') ? 'true' : 'false' }} }" x-show="open" x-transition:enter="transition ease-out duration-200"
         x-transition:enter-start="opacity-0" x-transition:enter-end="opacity-100"
         x-transition:leave="transition ease-in duration-150 pointer-events-none" x-transition:leave-start="opacity-100"
         x-transition:leave-end="opacity-0" class="fixed inset-0 z-50 flex items-center justify-center p-4"
-        @unless(session('show_layer_conflict_modal')) style="display: none;" @endunless>
+        @unless (session('show_layer_conflict_modal')) style="display: none;" @endunless>
 
         <div class="absolute inset-0 bg-black/40 backdrop-blur-sm"></div>
 
@@ -655,5 +745,7 @@
             </div>
         </div>
     </div>
-    @include('suppliers.partials.conflict-resolution-modal')
+
+    @include('partials.conflict-resolution-modal')
+
 @endsection

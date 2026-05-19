@@ -21,10 +21,6 @@ class SupplierExportTest extends TestCase
         $this->user = User::factory()->create();
     }
 
-    // -------------------------------------------------------------------------
-    // Export (index — all suppliers)
-    // -------------------------------------------------------------------------
-
     public function test_export_json_returns_200_with_attachment_header(): void
     {
         Supplier::factory()->create();
@@ -110,10 +106,6 @@ class SupplierExportTest extends TestCase
         $this->assertStringContainsString('suppliers.json', $response->headers->get('Content-Disposition'));
     }
 
-    // -------------------------------------------------------------------------
-    // Export single supplier
-    // -------------------------------------------------------------------------
-
     public function test_export_single_json_returns_200(): void
     {
         $supplier = Supplier::factory()->create(['name' => 'Single Supplier']);
@@ -149,10 +141,6 @@ class SupplierExportTest extends TestCase
         $response->assertOk();
         $this->assertStringContainsString('text/csv', $response->headers->get('Content-Type'));
     }
-
-    // -------------------------------------------------------------------------
-    // Import template
-    // -------------------------------------------------------------------------
 
     public function test_import_template_json_returns_downloadable_json(): void
     {

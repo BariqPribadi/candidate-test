@@ -15,8 +15,14 @@ use App\Http\Requests\Supplier\ImportSupplierRequest;
 use App\Http\Requests\Supplier\StoreSupplierRequest;
 use App\Http\Requests\Supplier\UpdateSupplierRequest;
 use App\Models\Supplier;
+use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\View\View;
 use Maatwebsite\Excel\Facades\Excel;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class SupplierController extends Controller
 {
@@ -24,7 +30,7 @@ class SupplierController extends Controller
 
     public function __construct(private CltImportContract $importService) {}
 
-    public function index(Request $request)
+    public function index(Request $request): View
     {
         $suppliers = Supplier::withCount('layups')
             ->when($request->search, fn ($q, $s) => $q->where('name', 'like', "%{$s}%"))
@@ -37,12 +43,12 @@ class SupplierController extends Controller
         return view('suppliers.index', compact('suppliers'));
     }
 
-    public function create()
+    public function create(): View
     {
         return view('suppliers.create');
     }
 
-    public function store(StoreSupplierRequest $request)
+    public function store(StoreSupplierRequest $request): RedirectResponse
     {
         $validated = $request->validated();
 
@@ -56,7 +62,7 @@ class SupplierController extends Controller
             ->with('success', "Supplier \"{$supplier->name}\" has been created.");
     }
 
-    public function show(Supplier $supplier)
+    public function show(Supplier $supplier): View
     {
         $layups = $supplier->layups()
             ->withCount('layers')
@@ -67,12 +73,12 @@ class SupplierController extends Controller
         return view('suppliers.show', compact('supplier', 'layups'));
     }
 
-    public function edit(Supplier $supplier)
+    public function edit(Supplier $supplier): View
     {
         return view('suppliers.edit', compact('supplier'));
     }
 
-    public function update(UpdateSupplierRequest $request, Supplier $supplier)
+    public function update(UpdateSupplierRequest $request, Supplier $supplier): RedirectResponse
     {
         $validated = $request->validated();
 
@@ -89,7 +95,7 @@ class SupplierController extends Controller
             : redirect()->route('suppliers.show', $supplier)->with('success', $message);
     }
 
-    public function destroy(Supplier $supplier)
+    public function destroy(Supplier $supplier): RedirectResponse
     {
         $name = $supplier->name;
 
@@ -104,7 +110,7 @@ class SupplierController extends Controller
             ->with('success', "Supplier \"{$name}\" has been deleted.");
     }
 
-    public function export(Request $request)
+    public function export(Request $request): JsonResponse|StreamedResponse|BinaryFileResponse
     {
         $format    = $request->format ?? 'json';
         $suppliers = Supplier::with(['layups.layers' => fn ($q) => $q->orderBy('layer_order')])->latest()->get();
@@ -117,7 +123,7 @@ class SupplierController extends Controller
         };
     }
 
-    private function exportJson($suppliers)
+    private function exportJson(Collection $suppliers): JsonResponse
     {
         $data = $suppliers->map(fn ($s) => [
             'supplier_name' => $s->name,
@@ -144,7 +150,7 @@ class SupplierController extends Controller
         ], JSON_PRETTY_PRINT);
     }
 
-    private function exportCsv($suppliers)
+    private function exportCsv(Collection $suppliers): StreamedResponse
     {
         $headers = [
             'Content-Type'        => 'text/csv',
@@ -183,7 +189,7 @@ class SupplierController extends Controller
         return response()->stream($callback, 200, $headers);
     }
 
-    public function exportSingle(Request $request, Supplier $supplier)
+    public function exportSingle(Request $request, Supplier $supplier): JsonResponse|StreamedResponse|BinaryFileResponse
     {
         $format   = $request->format ?? 'json';
         $filename = str($supplier->name)->slug()->toString();
@@ -197,7 +203,7 @@ class SupplierController extends Controller
         };
     }
 
-    private function exportSingleJson(Supplier $supplier, string $filename)
+    private function exportSingleJson(Supplier $supplier, string $filename): JsonResponse
     {
         $data = [
             [
@@ -226,7 +232,7 @@ class SupplierController extends Controller
         ], JSON_PRETTY_PRINT);
     }
 
-    private function exportSingleCsv(Supplier $supplier, string $filename)
+    private function exportSingleCsv(Supplier $supplier, string $filename): StreamedResponse
     {
         $headers = [
             'Content-Type'        => 'text/csv',
@@ -265,7 +271,7 @@ class SupplierController extends Controller
         return response()->stream($callback, 200, $headers);
     }
 
-    public function import(ImportSupplierRequest $request)
+    public function import(ImportSupplierRequest $request): RedirectResponse
     {
         try {
             $data = $this->importService->parse($request->file('file'));
@@ -342,7 +348,7 @@ class SupplierController extends Controller
         }
     }
 
-    public function importTemplate(string $format)
+    public function importTemplate(string $format): JsonResponse|StreamedResponse|BinaryFileResponse
     {
         return match ($format) {
             'csv'  => $this->templateCsv(),
@@ -351,7 +357,7 @@ class SupplierController extends Controller
         };
     }
 
-    private function templateJson()
+    private function templateJson(): JsonResponse
     {
         $data = [
             [
@@ -378,7 +384,7 @@ class SupplierController extends Controller
         ], JSON_PRETTY_PRINT);
     }
 
-    private function templateCsv()
+    private function templateCsv(): StreamedResponse
     {
         $headers = [
             'Content-Type'        => 'text/csv',
@@ -397,7 +403,7 @@ class SupplierController extends Controller
         return response()->stream($callback, 200, $headers);
     }
 
-    public function importExecute(ImportExecuteRequest $request)
+    public function importExecute(ImportExecuteRequest $request): RedirectResponse
     {
 
         if ($request->action === 'cancel') {
@@ -424,7 +430,7 @@ class SupplierController extends Controller
             ->with('success', $this->buildImportMessage($result));
     }
 
-    public function importResolve(ResolveImportRequest $request)
+    public function importResolve(ResolveImportRequest $request): RedirectResponse
     {
     
         $data = session('import_data');
